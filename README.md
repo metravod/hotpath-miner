@@ -24,20 +24,40 @@ scan ──▶ score ──▶ classify ──▶ report
  └─ extract per-session command skeleton + user prompts
 ```
 
-## Quickstart
+## Quickstart — as a Claude Code skill
+
+This repo **is** a Claude Code skill. One command:
+
+```bash
+git clone https://github.com/metravod/hotpath-miner ~/.claude/skills/hotpath-miner
+```
+
+Then, in any Claude Code session:
+
+> find my hotpaths
+
+Claude takes it from there: installs the zymi engine if it's missing
+(`uv tool install zymi-core` — no API key needed, the miner has no LLM step),
+runs the miner over your own session history, and walks you through the report —
+🟢 what's worth compiling, 🔴 what should stay with the live model. When you pick
+a candidate ("promote deploy"), it distils the converged procedure out of your
+sessions and drafts the pipeline; you approve and run the first invocation.
+
+Everything is local: the miner parses `~/.claude/projects/*.jsonl` on your disk
+and writes `data/` inside the skill dir (gitignored — the report quotes your
+own prompts, treat it as private). Nothing leaves your machine.
+
+## Quickstart — plain CLI
+
+The detection half needs no Claude at all:
 
 ```bash
 uv tool install zymi-core        # puts `zymi` on PATH (or: pip install zymi-core)
-git clone https://github.com/metravod/hotpath-miner
-cd hotpath-miner
+git clone https://github.com/metravod/hotpath-miner && cd hotpath-miner
 
 zymi run hotpath_miner           # deterministic, local, no key needed
 cat data/report.md               # 🟢 compile these / 🔴 keep these interpreted
 ```
-
-Everything is local: the miner parses `~/.claude/projects/*.jsonl` on your disk
-and writes `data/` (gitignored — the report quotes your own prompts, treat it
-as private).
 
 Tuning:
 
@@ -83,20 +103,17 @@ headless LLM step. Two pieces:
   **safety** (secrets→env, mutating step approval-gated + `no_resume`,
   authed preflight, backup + loud polling verify, target-specifics→inputs).
 
-Install the skill into Claude Code (plus the
-[zymi-skill](https://github.com/metravod/zymi-skill) for the YAML surface):
+If you installed the repo as a skill (first quickstart), this is already wired:
+the root `SKILL.md` pulls in the promote rubric when you say "promote X". For
+richer pipeline authoring, also install the
+[zymi-skill](https://github.com/metravod/zymi-skill).
 
-```bash
-ln -s "$(pwd)/skills/promote-hotpath" ~/.claude/skills/
-```
-
-Then the loop is:
+The loop:
 
 ```
-zymi run hotpath_miner                 # 1. mine
-# pick a 🟢 candidate from data/report.md
-claude                                 # 2. in this repo, say: "promote <candidate>"
-#    → the skill runs dossier.py, distils, drafts pipelines/<name>.yml
+"find my hotpaths"                     # 1. mine (Claude runs zymi run hotpath_miner)
+# pick a 🟢 candidate from the report
+"promote <candidate>"                  # 2. distil + draft pipelines/<name>.yml
 #    → you review the diff; YOU run the first invocation (approval-gated)
 zymi run <name> …                      # 3. execute forever after
 ```
