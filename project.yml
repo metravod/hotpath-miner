@@ -1,0 +1,28 @@
+# hotpath-miner — mines Claude Code session transcripts across ALL projects
+# for rule-of-three work that could be compiled into a zymi pipeline.
+#
+# The miner itself is a zymi pipeline of deterministic shell steps. No agent
+# ever runs: detection is parsing + counting + a set-overlap filter, not an LLM
+# (that is the whole thesis — only the *promote* step needs a model, and that
+# lives in a separate pipeline).
+#
+# Run with the locally built engine:
+#   ../zymi-core/target/debug/zymi run hotpath_miner
+name: hotpath-miner
+version: "0.1"
+
+# Required by the loader; never used — every step is a deterministic tool step.
+llm:
+  provider: openai
+  model: gpt-4o-mini
+  api_key: "unused-no-agent-steps"
+
+defaults:
+  timeout_secs: 120
+
+policy:
+  enabled: true
+  allow:
+    - "python3 scripts/*"
+  deny:
+    - "rm -rf *"

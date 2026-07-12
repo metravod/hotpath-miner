@@ -1,0 +1,12 @@
+name: classify
+description: >-
+  The determinism filter: mark a candidate compilable only if the recurring
+  work has a stable command sequence; otherwise it stays interpreted (LLM).
+parameters:
+  type: object
+  properties: {}
+  required: []
+implementation:
+  kind: shell
+  command_template: "python3 scripts/classify.py"
+  timeout_secs: 120

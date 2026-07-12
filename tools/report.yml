@@ -1,0 +1,12 @@
+name: report
+description: >-
+  Rank candidates, diff against the previous run (new / heating-up), suppress
+  already-promoted ones, and emit the markdown report.
+parameters:
+  type: object
+  properties: {}
+  required: []
+implementation:
+  kind: shell
+  command_template: "python3 scripts/report.py"
+  timeout_secs: 120

@@ -1,0 +1,27 @@
+name: hotpath_miner
+description: >-
+  Mine Claude Code transcripts across all projects for rule-of-three work that
+  could be compiled into a zymi pipeline. Deterministic end to end:
+  scan -> score -> classify (the filter) -> report. No LLM in the loop.
+#
+# No expose.mcp: the consumer is a human reading the report, not an agent
+# pulling it mid-turn. Add it back in one line if a promote-loop ever needs it.
+
+steps:
+  - id: scan
+    tool: scan
+
+  - id: score
+    tool: score
+    depends_on: [scan]
+
+  - id: classify
+    tool: classify
+    depends_on: [score]
+
+  - id: report
+    tool: report
+    depends_on: [classify]
+
+output:
+  step: report

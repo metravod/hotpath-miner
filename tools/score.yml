@@ -1,0 +1,12 @@
+name: score
+description: >-
+  Turn raw session records into recurring command n-grams (sequence
+  candidates) and recurring prompt themes (intent candidates).
+parameters:
+  type: object
+  properties: {}
+  required: []
+implementation:
+  kind: shell
+  command_template: "python3 scripts/score.py"
+  timeout_secs: 120

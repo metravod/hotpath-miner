@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""scan: read every Claude Code session transcript under ROOT and extract,
+per session, the ordered skeleton of *meaningful* shell verbs plus the user
+prompts. Pure parsing — no judgement, no LLM. Writes data/records.json.
+"""
+import json, glob, os, re, sys, datetime
+
+ROOT = os.path.expanduser(os.environ.get("HPM_ROOT", "~/.claude/projects"))
+OUT = "data/records.json"
+
+# Generic plumbing verbs carry no "what was being done" signal — drop them so
+# the sequence miner sees the action skeleton, not grep/cd noise.
+NOISE = {
+    "cd","ls","cat","grep","sed","find","head","tail","echo","mkdir","rm","pwd",
+    "which","chmod","cp","mv","touch","wc","sort","uniq","awk","printf","export",
+    "source","set","for","while","until","if","then","fi","do","done","sleep",
+    "stat","diff","true","else","read","tee","xargs","basename","dirname","env",
+}
+# Commands whose first sub-token is the real action ("git push", "cargo test").
+MULTI = {
+    "git","cargo","zymi","uv","gh","maturin","pip","python","python3","npm",
+    "node","pnpm","yarn","docker","make","pytest","ruff","poetry","brew",
+}
+
+# Deep scan: work often hides INSIDE a heredoc / `ssh host '...'` / `bash -s`,
+# so the outer verb is just `ssh` and the real action is invisible to the
+# sequence miner. Tag the command body by substring → an infra co-occurrence
+# signal that surfaces things like server-prep that outer-verb scan misses.
+DEEP = {
+    "ssh-keygen":"ssh-key", "sshpass":"ssh-key", "authorized_keys":"ssh-key",
+    "PasswordAuthentication":"sshd-harden", "PermitRootLogin":"sshd-harden",
+    "sshd_config":"sshd-harden",
+    "ufw":"firewall", "iptables":"firewall", "fail2ban":"firewall",
+    "apt-get install":"pkg-install", "apt install":"pkg-install",
+    "DEBIAN_FRONTEND":"pkg-install",
+    "systemctl":"systemd", "x-ui":"xui", "3x-ui":"xui", "xray":"xui",
+    "x25519":"reality-key", "realitySettings":"reality-key",
+    "certbot":"tls", "nginx":"web", "growpart":"disk", "resize2fs":"disk",
+    "useradd":"user", "usermod":"user", "docker run":"container",
+}
+
+
+def deep_tags(cmd: str):
+    return {cat for needle, cat in DEEP.items() if needle in cmd}
+
+
+def norm(cmd: str):
+    c = cmd.strip()
+    c = re.sub(r"^rtk\s+", "", c)
+    c = re.sub(r"^proxy\s+", "", c)  # `rtk proxy <cmd>` -> the real <cmd>
+    # peel leading `cd X &&` chains
+    while True:
+        m = re.match(r"^cd\s+\S+\s*&&\s*(.*)$", c, re.S)
+        if not m:
+            break
+        c = m.group(1).strip()
+    # peel leading ENV=val assignments (VITE_BASE_PATH=.. vite build)
+    c = re.sub(r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+", "", c)
+    seg = re.split(r"[|&;]", c)[0].strip()
+    toks = seg.split()
+    if not toks:
+        return None
+    h = toks[0]
+    if h in MULTI and len(toks) > 1:
+        sub = os.path.basename(toks[1]) if h in ("python", "python3") else toks[1]
+        return f"{h} {sub}"
+    if h in NOISE or h.startswith("-"):   # drop stray flags from split artifacts
+        return None
+    return os.path.basename(h)
+
+
+def clean_prompt(t: str):
+    t = t.strip().replace("\n", " ")
+    if not t or t.startswith("<") or "tool_result" in t or "caveat" in t.lower():
+        return None
+    return t[:160]
+
+
+# Claude Code encodes a project's absolute path with "-" separators
+# ("/Users/me/dev/foo" -> "-Users-me-dev-foo"). Strip the encoded $HOME prefix
+# so reports show a short project name instead of the whole path.
+HOME_ENC = os.path.expanduser("~").replace("/", "-")
+
+
+def short_project(d: str):
+    if d.startswith(HOME_ENC):
+        d = d[len(HOME_ENC):]
+    # keep only the last path segment-ish tail: peel common container dirs
+    d = d.lstrip("-")
+    for prefix in ("Documents-", "dev-", "src-", "code-", "projects-", "pet-projects-", "pet_projects-"):
+        if d.startswith(prefix):
+            d = d[len(prefix):]
+    return d or "~"
+
+
+def main():
+    sessions = []
+    nproj = 0
+    for d in sorted(os.listdir(ROOT)):
+        pdir = os.path.join(ROOT, d)
+        files = glob.glob(os.path.join(pdir, "*.jsonl"))
+        if not files:
+            continue
+        nproj += 1
+        proj = short_project(d)
+        for f in files:
+            verbs, prompts, dtags = [], [], set()
+            for line in open(f, errors="ignore"):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except Exception:
+                    continue
+                msg = o.get("message") or {}
+                role = msg.get("role")
+                content = msg.get("content")
+                if role == "user" and isinstance(content, str):
+                    p = clean_prompt(content)
+                    if p:
+                        prompts.append(p)
+                if not isinstance(content, list):
+                    continue
+                for b in content:
+                    if not isinstance(b, dict):
+                        continue
+                    if role == "user" and b.get("type") == "text":
+                        p = clean_prompt(b.get("text", ""))
+                        if p:
+                            prompts.append(p)
+                    if b.get("type") == "tool_use" and b.get("name") == "Bash":
+                        cmd = (b.get("input") or {}).get("command", "")
+                        v = norm(cmd)
+                        if v:
+                            verbs.append(v)
+                        dtags |= deep_tags(cmd)   # peek inside heredocs / remote scripts
+            if verbs or prompts:
+                sessions.append({
+                    "project": proj,
+                    "session": os.path.basename(f)[:8],
+                    "verbs": verbs,
+                    "prompts": prompts,
+                    "deep_tags": sorted(dtags),
+                })
+    os.makedirs("data", exist_ok=True)
+    with open(OUT, "w") as fh:
+        json.dump({
+            "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "root": ROOT,
+            "projects": nproj,
+            "sessions": sessions,
+        }, fh)
+    print(f"scan: {nproj} projects, {len(sessions)} sessions -> {OUT}", file=sys.stderr)
+    print(OUT)
+
+
+if __name__ == "__main__":
+    main()

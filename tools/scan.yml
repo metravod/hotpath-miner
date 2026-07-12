@@ -1,0 +1,12 @@
+name: scan
+description: >-
+  Read every Claude Code session transcript under ~/.claude/projects and
+  extract, per session, the ordered shell-verb skeleton and the user prompts.
+parameters:
+  type: object
+  properties: {}
+  required: []
+implementation:
+  kind: shell
+  command_template: "python3 scripts/scan.py"
+  timeout_secs: 120

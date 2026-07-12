@@ -1,0 +1,17 @@
+name: vpn_preflight
+description: >-
+  Preflight for vpn_provision: verify the icehost server is reachable and the
+  requested client name is not already present. Halts the pipeline (non-zero) on a
+  duplicate so the approval-gated add step is never reached for an existing client.
+parameters:
+  type: object
+  properties:
+    email:
+      type: string
+      description: "Client name / email label for the new VPN config"
+  required: [email]
+requires_approval: false
+implementation:
+  kind: shell
+  command_template: "python3 scripts/vpn_preflight.py ${args.email}"
+  timeout_secs: 60
