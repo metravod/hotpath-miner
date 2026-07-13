@@ -14,6 +14,12 @@ data/lexicon_gaps.md so report.py and the skill can point at it later.
 """
 import json, os, re, sys, collections
 
+try:  # Windows: piped stdout defaults to the locale code page; we emit UTF-8
+    sys.stdout.reconfigure(encoding="utf-8")
+except AttributeError:
+    pass
+
+
 from intent_lexicon import load as load_lexicon
 
 IN = "data/records.json"
@@ -55,7 +61,7 @@ WORD_RE = re.compile(r"[a-zа-яё][a-zа-яё0-9_./-]{2,}")
 
 
 def main():
-    data = json.load(open(IN))
+    data = json.load(open(IN, encoding="utf-8"))
     lex, src = load_lexicon()
     all_subs = [sub for subs in lex.values() for sub in subs]
 
@@ -129,7 +135,7 @@ def main():
     digest = "\n".join(L) + "\n"
 
     os.makedirs("data", exist_ok=True)
-    with open(OUT_MD, "w") as fh:
+    with open(OUT_MD, "w", encoding="utf-8") as fh:
         fh.write(digest)
     print(f"lexicon_gaps: {uncovered}/{prompted} sessions uncovered, "
           f"{len(picked)} recurring tokens -> {OUT_MD}", file=sys.stderr)

@@ -14,6 +14,12 @@ skill). It only grounds that judgement so the agent reads real history, not vibe
 """
 import json, glob, os, sys, re
 
+try:  # Windows: piped stdout defaults to the locale code page; we emit UTF-8
+    sys.stdout.reconfigure(encoding="utf-8")
+except AttributeError:
+    pass
+
+
 ROOT = os.path.expanduser("~/.claude/projects")
 CLASSIFIED = "data/classified.json"
 CMD_CAP = 1600      # heredocs carry the recipe — keep them, but bound
@@ -21,7 +27,7 @@ RESULT_CAP = 240    # just enough of a result to smell success/failure
 
 
 def find_candidate(selector):
-    data = json.load(open(CLASSIFIED))
+    data = json.load(open(CLASSIFIED, encoding="utf-8"))
     rows = data["compilable"] + data["judgment"]
     sel = selector.lower()
     matches = [r for r in rows if sel in r["key"].lower() or sel in r.get("label", "").lower()]
@@ -82,7 +88,7 @@ def dump_session(sid):
         print(f"  (transcript {sid} not found)")
         return
     lines = []
-    for line in open(f, errors="ignore"):
+    for line in open(f, encoding="utf-8", errors="ignore"):
         try:
             o = json.loads(line)
         except Exception:

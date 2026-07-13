@@ -41,7 +41,7 @@ def apply_overrides(answer: str) -> str:
         return "no overrides (empty answer)"
 
     try:
-        judgment_keys = {c["key"] for c in json.load(open(CLASSIFIED))["judgment"]}
+        judgment_keys = {c["key"] for c in json.load(open(CLASSIFIED, encoding="utf-8"))["judgment"]}
     except Exception:
         return "no overrides (data/classified.json missing — run classify first)"
     valid = [n for n in names if n in judgment_keys]
@@ -49,12 +49,12 @@ def apply_overrides(answer: str) -> str:
 
     if valid:
         try:
-            cur = set(json.load(open(OVERRIDES)))
+            cur = set(json.load(open(OVERRIDES, encoding="utf-8")))
         except Exception:
             cur = set()
         cur.update(valid)
         os.makedirs("data", exist_ok=True)
-        with open(OVERRIDES, "w") as fh:
+        with open(OVERRIDES, "w", encoding="utf-8") as fh:
             json.dump(sorted(cur), fh, ensure_ascii=False, indent=2)
 
     parts = []

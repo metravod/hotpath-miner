@@ -35,7 +35,7 @@ def project_weight(session_keys):
 
 
 def main():
-    data = json.load(open(IN))
+    data = json.load(open(IN, encoding="utf-8"))
     seq = data["sequence_candidates"]
     intent = data["intent_candidates"]
 
@@ -145,7 +145,7 @@ def main():
     judgment = sorted([r for r in rows if r["verdict"] == "judgment"],
                       key=lambda r: (-len(r["projects"]), -r["weight"]))
 
-    with open(OUT, "w") as fh:
+    with open(OUT, "w", encoding="utf-8") as fh:
         json.dump({"compilable": compilable, "judgment": judgment}, fh)
     print(f"classify: {len(compilable)} compilable / {len(judgment)} judgment -> {OUT}",
           file=sys.stderr)

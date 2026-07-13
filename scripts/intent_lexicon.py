@@ -41,5 +41,5 @@ def load():
     DEFAULTS are in effect (no personal file found)."""
     path = lexicon_path()
     if os.path.exists(path):
-        return json.load(open(path)), path
+        return json.load(open(path, encoding="utf-8")), path
     return dict(DEFAULTS), None

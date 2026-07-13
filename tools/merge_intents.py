@@ -76,6 +76,6 @@ def merge_intents(answer: str) -> str:
 
     path = lexicon_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         json.dump(lex, fh, ensure_ascii=False, indent=2)
     return f"merged into {path}: {', '.join(added)}"

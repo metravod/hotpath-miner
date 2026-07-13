@@ -13,6 +13,12 @@ data/judgment_digest.md.
 """
 import json, os, sys, collections
 
+try:  # Windows: piped stdout defaults to the locale code page; we emit UTF-8
+    sys.stdout.reconfigure(encoding="utf-8")
+except AttributeError:
+    pass
+
+
 CLASSIFIED = "data/classified.json"
 CANDIDATES = "data/candidates.json"
 RECORDS = "data/records.json"
@@ -22,16 +28,16 @@ TOP_VERBS = 5
 
 
 def main():
-    judgment = json.load(open(CLASSIFIED))["judgment"]
-    seq = json.load(open(CANDIDATES))["sequence_candidates"]
+    judgment = json.load(open(CLASSIFIED, encoding="utf-8"))["judgment"]
+    seq = json.load(open(CANDIDATES, encoding="utf-8"))["sequence_candidates"]
     verbs_by_session = {}
-    for s in json.load(open(RECORDS))["sessions"]:
+    for s in json.load(open(RECORDS, encoding="utf-8"))["sessions"]:
         verbs_by_session[f"{s['project']}:{s['session']}"] = s["verbs"]
     # already-vouched keys stay in the digest — their evidence is what you
     # double-check during promote — but are marked so nobody re-reviews a
     # candidate that is already on the green list
     try:
-        vouched = set(json.load(open(OVERRIDES)))
+        vouched = set(json.load(open(OVERRIDES, encoding="utf-8")))
     except Exception:
         vouched = set()
     pending = [c for c in judgment if c["key"] not in vouched]
@@ -83,7 +89,7 @@ def main():
     digest = "\n".join(L) + "\n"
 
     os.makedirs("data", exist_ok=True)
-    with open(OUT_MD, "w") as fh:
+    with open(OUT_MD, "w", encoding="utf-8") as fh:
         fh.write(digest)
     print(f"judgment_digest: {len(pending)} pending / "
           f"{len(judgment) - len(pending)} vouched -> {OUT_MD}",

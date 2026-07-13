@@ -61,7 +61,7 @@ def project_weight(pairs):
 
 
 def main():
-    data = json.load(open(IN))
+    data = json.load(open(IN, encoding="utf-8"))
     sessions = data["sessions"]
 
     # --- sequence candidates -------------------------------------------------
@@ -165,7 +165,7 @@ def main():
         })
     cooccurrence_candidates.sort(key=lambda c: (-len(c["projects"]), -c["weight"]))
 
-    with open(OUT, "w") as fh:
+    with open(OUT, "w", encoding="utf-8") as fh:
         json.dump({
             "min_sessions": MIN_SESSIONS,
             "sequence_candidates": seq_candidates,

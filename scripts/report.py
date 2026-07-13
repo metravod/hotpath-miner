@@ -10,6 +10,12 @@ review ask) lifts reds into the green list, clearly marked.
 """
 import json, os, sys, datetime
 
+try:  # Windows: piped stdout defaults to the locale code page; we emit UTF-8
+    sys.stdout.reconfigure(encoding="utf-8")
+except AttributeError:
+    pass
+
+
 IN = "data/classified.json"
 STATE = "data/state.json"
 PROMOTED = "data/promoted.json"
@@ -19,7 +25,7 @@ REPORT = "data/report.md"
 
 def load(path, default):
     try:
-        return json.load(open(path))
+        return json.load(open(path, encoding="utf-8"))
     except Exception:
         return default
 
@@ -33,7 +39,7 @@ def delta_tag(key, sessions, prev):
 
 
 def main():
-    data = json.load(open(IN))
+    data = json.load(open(IN, encoding="utf-8"))
     prev = load(STATE, {})
     promoted = set(load(PROMOTED, []))
     overrides = set(load(OVERRIDES, []))
@@ -124,7 +130,7 @@ def main():
     # only sees themes the lexicon has words for — say what it missed.
     gaps_head = ""
     try:
-        gaps_head = open("data/lexicon_gaps.md").readline().strip()
+        gaps_head = open("data/lexicon_gaps.md", encoding="utf-8").readline().strip()
     except Exception:
         pass
     if gaps_head:
@@ -134,12 +140,12 @@ def main():
                  "`zymi run hotpath_miner_assisted` or edit `data/intents.json`")
 
     report = "\n".join(L) + "\n"
-    with open(REPORT, "w") as fh:
+    with open(REPORT, "w", encoding="utf-8") as fh:
         fh.write(report)
 
     # rotate state for next run's diff
     new_state = {c["key"]: c["sessions"] for c in compilable + judgment}
-    with open(STATE, "w") as fh:
+    with open(STATE, "w", encoding="utf-8") as fh:
         json.dump(new_state, fh)
 
     print(report)

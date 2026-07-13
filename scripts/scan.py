@@ -129,7 +129,7 @@ def clean_prompt(t: str):
 # Claude Code encodes a project's absolute path with "-" separators
 # ("/Users/me/dev/foo" -> "-Users-me-dev-foo"). Strip the encoded $HOME prefix
 # so reports show a short project name instead of the whole path.
-HOME_ENC = os.path.expanduser("~").replace("/", "-")
+HOME_ENC = re.sub(r"[\\/:]", "-", os.path.expanduser("~"))
 
 
 def short_project(d: str):
@@ -155,7 +155,7 @@ def main():
         proj = short_project(d)
         for f in files:
             verbs, prompts, dtags = [], [], set()
-            for line in open(f, errors="ignore"):
+            for line in open(f, encoding="utf-8", errors="ignore"):
                 line = line.strip()
                 if not line:
                     continue
@@ -204,7 +204,7 @@ def main():
                     "deep_tags": sorted(dtags),
                 })
     os.makedirs("data", exist_ok=True)
-    with open(OUT, "w") as fh:
+    with open(OUT, "w", encoding="utf-8") as fh:
         json.dump({
             "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "root": ROOT,
