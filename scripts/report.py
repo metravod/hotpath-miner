@@ -93,6 +93,19 @@ def main():
         for c in suppressed:
             L.append(f"- `{c['key']}`")
 
+    # lexicon blind spots (written by the gaps step): the intent section above
+    # only sees themes the lexicon has words for — say what it missed.
+    gaps_head = ""
+    try:
+        gaps_head = open("data/lexicon_gaps.md").readline().strip()
+    except Exception:
+        pass
+    if gaps_head:
+        L.append("\n## 🕳 Lexicon blind spots")
+        L.append(f"_{gaps_head}_")
+        L.append("- details: `data/lexicon_gaps.md` · name new buckets via "
+                 "`zymi run hotpath_miner_assisted` or edit `data/intents.json`")
+
     report = "\n".join(L) + "\n"
     with open(REPORT, "w") as fh:
         fh.write(report)

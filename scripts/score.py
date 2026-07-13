@@ -8,11 +8,17 @@
 Still no LLM: n-gram counting + substring keyword buckets.
 Writes data/candidates.json.
 """
-import json, os, sys, collections
+import json, math, os, sys, collections
+
+from intent_lexicon import load as load_lexicon
 
 IN = "data/records.json"
 OUT = "data/candidates.json"
 MIN_SESSIONS = int(os.environ.get("HPM_MIN_SESSIONS", "2"))  # rule-of-three-ish
+# Deep co-occurrence clustering greed. Lower = merges more (fewer, fatter
+# clusters), higher = keeps stacks apart. 0.4 fits one-infra-stack histories;
+# raise it if a new stack gets absorbed into an old cluster.
+JACCARD_DEEP = float(os.environ.get("HPM_JACCARD_DEEP", "0.4"))
 
 # Single infra/action verbs distinctive enough to be a candidate on their own
 # (deploy / provision / asset-build). Deliberately excludes generic verbs.
@@ -24,30 +30,27 @@ GENERIC = {"curl", "wget", "sqlite3", "python3 -c", "python3 -", "git status",
            "git log", "git diff", "git show", "tail", "open", "gh run", "gh api"}
 
 # Intent buckets: label -> substrings (lowercased) matched against prompts.
-# These are DEFAULTS (bilingual en/ru, deliberately generic). Your own recurring
-# asks have your own vocabulary — put a personal lexicon in data/intents.json
-# (gitignored; same {label: [substrings]} shape) and it replaces this dict,
-# or point HPM_INTENTS at another file.
-INTENT = {
-    "deploy":        ["деплой", "deploy", "выкат", "задепло", "ship it"],
-    "vpn-provision": ["vpn", "wireguard", "xray", "vless"],
-    "release/tag":   ["релиз", "release", "тэг", "тег", "запушь", "tag and push"],
-    "write-content": ["пост", "статью", "статья", "draft", "черновик", "hacker news",
-                       "телеграм", "habr", "хабр", "blog"],
-    "outreach-dm":   ["линкедин", "linkedin", "outreach", "cover letter"],
-    "save-memory":   ["в память", "запиши", "обнови память", "сохрани", "remember this"],
-    "research-repo": ["проанализ", "глянь репу", "research", "собери отчёт",
-                       "что думаешь насчёт", "analyze this repo"],
-    "build-asset":   ["gif", "демо", "слайд", "диаграмм", "favicon", "фавикон", "logo"],
-}
-_intents_file = os.environ.get("HPM_INTENTS", "data/intents.json")
-if os.path.exists(_intents_file):
-    INTENT = json.load(open(_intents_file))
+# Generic bilingual DEFAULTS live in scripts/intent_lexicon.py; a personal
+# lexicon in data/intents.json (gitignored; same {label: [substrings]} shape)
+# replaces them, or point HPM_INTENTS at another file. Themes the lexicon has
+# no words for are invisible here — lexicon_gaps.py surfaces them, and the
+# hotpath_miner_assisted pipeline asks the caller to name them.
+INTENT, _intents_file = load_lexicon()
+if _intents_file:
     print(f"score: intent lexicon from {_intents_file} ({len(INTENT)} buckets)", file=sys.stderr)
 
 
 def ngrams(seq, n):
     return [tuple(seq[i:i + n]) for i in range(len(seq) - n + 1)]
+
+
+def project_weight(pairs):
+    """Diminishing-returns support: sum over projects of sqrt(sessions there).
+    A project's 50th session adds far less than its 1st, so one busy project
+    cannot drown a small cross-project hotpath in the ranking. MIN_SESSIONS
+    still gates on the raw distinct-session count."""
+    per = collections.Counter(p for p, _ in pairs)
+    return round(sum(math.sqrt(n) for n in per.values()), 2)
 
 
 def main():
@@ -84,12 +87,13 @@ def main():
         seq_candidates.append({
             "pattern": list(g),
             "sessions": len(sess),
+            "weight": project_weight(sess),
             "projects": sorted(seq_projects[g]),
             "count": seq_count[g],
             "session_keys": [f"{p}:{s}" for p, s in sorted(sess)],
         })
     # drop n-grams fully contained in a broader equally-spread one (keep richest)
-    seq_candidates.sort(key=lambda c: (-c["sessions"], -len(c["pattern"]), -c["count"]))
+    seq_candidates.sort(key=lambda c: (-c["weight"], -len(c["pattern"]), -c["count"]))
 
     # --- intent candidates ---------------------------------------------------
     intent_sessions = collections.defaultdict(set)
@@ -115,11 +119,12 @@ def main():
         intent_candidates.append({
             "label": label,
             "sessions": len(sess),
+            "weight": project_weight(sess),
             "projects": sorted(intent_projects[label]),
             "examples": intent_examples[label],
             "session_keys": [f"{p}:{s}" for p, s in sorted(sess)],
         })
-    intent_candidates.sort(key=lambda c: (-len(c["projects"]), -c["sessions"]))
+    intent_candidates.sort(key=lambda c: (-len(c["projects"]), -c["weight"]))
 
     # --- deep co-occurrence candidates (from inside command bodies) ----------
     # Cluster sessions by their infra-tag set: surfaces work that lives inside
@@ -132,7 +137,7 @@ def main():
     for s, tags in sorted(deep, key=lambda x: -len(x[1])):
         key = (s["project"], s["session"])
         for cl in dclusters:
-            if jacc(tags, cl["tags"]) >= 0.4:
+            if jacc(tags, cl["tags"]) >= JACCARD_DEEP:
                 cl["tags"] |= tags
                 cl["sessions"].add(key)
                 cl["projects"].add(s["project"])
@@ -147,10 +152,11 @@ def main():
         cooccurrence_candidates.append({
             "tags": sorted(cl["tags"]),
             "sessions": len(cl["sessions"]),
+            "weight": project_weight(cl["sessions"]),
             "projects": sorted(cl["projects"]),
             "session_keys": [f"{p}:{s}" for p, s in sorted(cl["sessions"])],
         })
-    cooccurrence_candidates.sort(key=lambda c: (-len(c["projects"]), -c["sessions"]))
+    cooccurrence_candidates.sort(key=lambda c: (-len(c["projects"]), -c["weight"]))
 
     with open(OUT, "w") as fh:
         json.dump({

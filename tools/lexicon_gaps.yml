@@ -1,0 +1,13 @@
+name: lexicon_gaps
+description: >-
+  Find recurring prompt themes the current intent lexicon has no words for
+  (sessions matching no bucket, tokenised + counted). Deterministic; the
+  digest is what the assisted pipeline shows to whoever answers the ask step.
+parameters:
+  type: object
+  properties: {}
+  required: []
+implementation:
+  kind: shell
+  command_template: "python3 scripts/lexicon_gaps.py"
+  timeout_secs: 120

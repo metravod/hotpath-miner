@@ -17,12 +17,18 @@ interactive agent, driven by a skill.
 
 ```
 scan ──▶ score ──▶ classify ──▶ report
- │         │          │            └─ rank, diff vs last run, suppress promoted
- │         │          └─ the determinism filter: compilable only if the work
- │         │             has a stable command sequence (else: judgment → LLM)
- │         └─ recurring command n-grams + recurring prompt themes
+ │  │      │          │            └─ rank, diff vs last run, suppress promoted
+ │  │      │          └─ the determinism filter: compilable only if the work
+ │  │      │             has a stable command sequence (else: judgment → LLM)
+ │  │      └─ recurring command n-grams + recurring prompt themes
+ │  └────▶ gaps ─ what recurs in sessions NO theme bucket matches (blind spots)
  └─ extract per-session command skeleton + user prompts
 ```
+
+A second pipeline, `hotpath_miner_assisted`, inserts exactly one `ask:` step
+(zymi ≥ 0.9) between *gaps* and *score*: the caller — you, or the driving
+agent — names the blind spots and the run continues with the enriched lexicon.
+See [Assisted run](#assisted-run--one-question-to-the-caller).
 
 ## Quickstart — as a Claude Code skill
 
@@ -64,13 +70,50 @@ Tuning:
 ```bash
 HPM_MIN_SESSIONS=3 zymi run hotpath_miner   # stricter rule-of-three
 HPM_ROOT=~/.claude/projects                  # where transcripts live (default)
+HPM_JACCARD_SEQ=0.5    # verb-set clustering greed (classify): lower merges more
+HPM_JACCARD_DEEP=0.4   # deep-tag clustering greed (score): raise it if a new
+                       # infra stack gets absorbed into an old cluster
 ```
 
+Ranking weighs session support per project as `sum(sqrt(sessions))`, so a
+single hyperactive project can't drown a small cross-project hotpath — the
+raw distinct-session count still gates `HPM_MIN_SESSIONS`.
+
 The prompt-theme buckets (`deploy`, `release/tag`, …) are substring lexicons —
-generic bilingual defaults live in `scripts/score.py`. Your recurring asks have
-your vocabulary: drop a personal `{label: [substrings]}` dict into
+generic bilingual defaults live in `scripts/intent_lexicon.py`. Your recurring
+asks have your vocabulary: drop a personal `{label: [substrings]}` dict into
 `data/intents.json` (or point `HPM_INTENTS` at a file) and it replaces the
-defaults.
+defaults. Themes the lexicon has no words for are invisible to the intent
+detector — which is why every run also emits `data/lexicon_gaps.md` (what
+recurs in the sessions no bucket matched), and why the assisted run below
+exists.
+
+## Assisted run — one question to the caller
+
+Substring lexicons are the miner's honest blind spot: it cannot *name* a
+theme it has no words for. Naming is judgment — so instead of hardcoding more
+keywords (or bolting on a headless LLM call), the assisted pipeline uses a
+zymi ≥ 0.9 `ask:` step to delegate exactly that one decision to whoever ran
+it:
+
+```bash
+zymi run hotpath_miner_assisted
+```
+
+The pipeline scans, builds the lexicon-gap digest, then **parks and asks the
+caller** — you at the terminal, or the connected agent under `zymi mcp serve` —
+to name new `{label: [substrings]}` buckets (or answer `none`). The answer is
+merged into `data/intents.json` and scoring continues with the enriched
+lexicon. An agent driving the miner non-interactively can pipe its answer:
+
+```bash
+printf '%s' '{"spark-job": ["spark", "airflow"]}' | zymi run hotpath_miner_assisted
+```
+
+Counting stays deterministic and keyless; the only judgment in the loop is
+the one that was always judgment — vocabulary. Run it with no one to answer
+and the ask step fails loudly while the rest degrades to the plain
+deterministic run.
 
 ## The filter (why frequency ≠ compilability)
 
@@ -148,10 +191,15 @@ the dangerous step gated.
 heredoc-deep infra co-occurrence), diff is stable, the filter bites, and the
 full loop — mine → distil → compile → expose over MCP → invoke under human
 approval — has been run for real once (the VPN example above). Honest edges:
-single-project n-gram fragments leak into the tail below cross-project
-hotpaths; the deep-scan clustering is greedy (Jaccard 0.4); the intent lexicon
-is keyword-based, so themes it has no words for are invisible. Only tested
-against Claude Code transcript format.
+the clustering is greedy single-pass (thresholds are tunable via
+`HPM_JACCARD_SEQ` / `HPM_JACCARD_DEEP`, but the defaults are calibrated on
+one user's history); project-weighted ranking damps, not eliminates,
+single-project noise in the tail; the intent lexicon is keyword-based, so
+themes it has no words for stay invisible until you (or the assisted run)
+name them — `data/lexicon_gaps.md` shows what's being missed. Only tested
+against Claude Code transcript format; the format coupling and the
+`records.json` seam for adapting other agents are documented in
+[`docs/transcript-schema.md`](docs/transcript-schema.md).
 
 ## License
 

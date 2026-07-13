@@ -12,7 +12,7 @@ command sequence. Frequency alone is not enough:
 
 No LLM here either: it's a set-overlap test. Writes data/classified.json.
 """
-import json, os, sys
+import json, math, os, sys, collections
 
 IN = "data/candidates.json"
 OUT = "data/classified.json"
@@ -20,6 +20,18 @@ OUT = "data/classified.json"
 # its sessions — touching a couple of them via a generic verb is not enough.
 COVERAGE_MIN = 0.6   # backing must cover >= 60% of the intent's sessions
 OVERLAP_MIN = 2      # and at least this many sessions in absolute terms
+# Verb-set clustering greed. 0.5 merges the deploy fragments
+# {npm run,tar,ssh,curl} but keeps a bare `ssh` (J=0.25) standalone. Lower it
+# and unrelated combos start fusing; raise it and orderings of the same
+# hotpath stay split.
+JACCARD_SEQ = float(os.environ.get("HPM_JACCARD_SEQ", "0.5"))
+
+
+def project_weight(session_keys):
+    """Same diminishing-returns support as score.py, recomputed here because
+    clustering unions session sets: sum over projects of sqrt(sessions)."""
+    per = collections.Counter(k.split(":", 1)[0] for k in session_keys)
+    return round(sum(math.sqrt(n) for n in per.values()), 2)
 
 
 def main():
@@ -31,9 +43,8 @@ def main():
 
     # Collapse the n-gram explosion: a real hotpath is a *combo of verbs*, not
     # one exact ordering. Cluster sequence candidates by verb-SET Jaccard (the
-    # order drifts run to run, the set is the identity). Threshold 0.5 merges
-    # the deploy fragments {npm run,tar,ssh,curl} but keeps a bare `ssh`
-    # (J=0.25) standalone — it's a cross-project signal in its own right.
+    # order drifts run to run, the set is the identity) — a bare `ssh` stays
+    # standalone as a cross-project signal in its own right.
     def jacc(a, b):
         return len(a & b) / max(len(a | b), 1)
 
@@ -41,7 +52,7 @@ def main():
     for c in sorted(seq, key=lambda x: (-len(set(x["pattern"])), -x["sessions"])):
         vs = set(c["pattern"])
         for cl in clusters:
-            if jacc(vs, cl["vset"]) >= 0.5:
+            if jacc(vs, cl["vset"]) >= JACCARD_SEQ:
                 cl["vset"] |= vs
                 cl["variants"] += 1
                 cl["sessions"] = max(cl["sessions"], c["sessions"])
@@ -64,6 +75,7 @@ def main():
             "label": " -> ".join(cl["rep"]["pattern"]),           # one ordering, for display
             "verdict": "compilable",
             "sessions": cl["sessions"],                            # breadth of the whole combo
+            "weight": project_weight(cl["skeys"]),
             "projects": sorted(cl["projects"]),
             "count": cl["count"],
             "session_keys": sorted(cl["skeys"]),
@@ -79,6 +91,7 @@ def main():
             "label": "🔧 " + " + ".join(c["tags"]),
             "verdict": "compilable",
             "sessions": c["sessions"],
+            "weight": project_weight(c["session_keys"]),
             "projects": c["projects"],
             "count": c["sessions"],
             "session_keys": c["session_keys"],
@@ -101,6 +114,7 @@ def main():
                 "key": c["label"],
                 "verdict": "compilable",
                 "sessions": c["sessions"],
+                "weight": project_weight(c["session_keys"]),
                 "projects": c["projects"],
                 "count": best,
                 "examples": c["examples"],
@@ -116,6 +130,7 @@ def main():
                 "key": c["label"],
                 "verdict": "judgment",
                 "sessions": c["sessions"],
+                "weight": project_weight(c["session_keys"]),
                 "projects": c["projects"],
                 "count": c["sessions"],
                 "examples": c["examples"],
@@ -123,10 +138,12 @@ def main():
                 "rationale": "frequent ask, no stable command sequence — keep interpreted (LLM)",
             })
 
+    # rank by breadth first, then project-weighted support (sqrt per project),
+    # so one hyperactive project cannot outrank a genuine cross-project hotpath
     compilable = sorted([r for r in rows if r["verdict"] == "compilable"],
-                        key=lambda r: (-len(r["projects"]), -r["sessions"], -r["count"]))
+                        key=lambda r: (-len(r["projects"]), -r["weight"], -r["count"]))
     judgment = sorted([r for r in rows if r["verdict"] == "judgment"],
-                      key=lambda r: (-len(r["projects"]), -r["sessions"]))
+                      key=lambda r: (-len(r["projects"]), -r["weight"]))
 
     with open(OUT, "w") as fh:
         json.dump({"compilable": compilable, "judgment": judgment}, fh)

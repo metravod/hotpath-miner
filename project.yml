@@ -6,12 +6,15 @@
 # (that is the whole thesis — only the *promote* step needs a model, and that
 # lives in the interactive agent, driven by the promote-hotpath skill).
 #
-# Run:  zymi run hotpath_miner
+# Run:  zymi run hotpath_miner            # fully deterministic
+#       zymi run hotpath_miner_assisted   # + one ask step: the caller names
+#                                         #   lexicon blind spots (ADR-0042)
 name: hotpath-miner
-version: "0.1"
+version: "0.2"
 
-# No llm: block — every step is a deterministic tool step, so zymi (>= 0.9)
-# needs no provider and no API key.
+# No llm: block — every step is a deterministic tool step or an `ask:` (which
+# delegates to the CALLER, not a configured provider), so zymi (>= 0.9) needs
+# no provider and no API key.
 
 defaults:
   timeout_secs: 120
