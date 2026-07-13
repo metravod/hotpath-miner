@@ -25,9 +25,16 @@ steps:
     tool: classify
     depends_on: [score]
 
+  # deterministic evidence sheet for the red list (why each judgment verdict
+  # fell short of the 60% bar) — data/judgment_digest.md, for the report
+  # pointer and the assisted variant's review ask
+  - id: review_digest
+    tool: judgment_digest
+    depends_on: [classify]
+
   - id: report
     tool: report
-    depends_on: [classify]
+    depends_on: [review_digest]
 
 output:
   step: report

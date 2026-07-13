@@ -25,10 +25,10 @@ scan ──▶ score ──▶ classify ──▶ report
  └─ extract per-session command skeleton + user prompts
 ```
 
-A second pipeline, `hotpath_miner_assisted`, inserts exactly one `ask:` step
-(zymi ≥ 0.9) between *gaps* and *score*: the caller — you, or the driving
-agent — names the blind spots and the run continues with the enriched lexicon.
-See [Assisted run](#assisted-run--one-question-to-the-caller).
+A second pipeline, `hotpath_miner_assisted`, inserts exactly two `ask:` steps
+(zymi ≥ 0.9): the caller — you, or the driving agent — names the lexicon's
+blind spots before scoring, and reviews the red list's evidence after
+classifying. See [Assisted run](#assisted-run--two-questions-to-the-caller).
 
 ## Quickstart — as a Claude Code skill
 
@@ -88,32 +88,41 @@ detector — which is why every run also emits `data/lexicon_gaps.md` (what
 recurs in the sessions no bucket matched), and why the assisted run below
 exists.
 
-## Assisted run — one question to the caller
+## Assisted run — two questions to the caller
 
-Substring lexicons are the miner's honest blind spot: it cannot *name* a
-theme it has no words for. Naming is judgment — so instead of hardcoding more
-keywords (or bolting on a headless LLM call), the assisted pipeline uses a
-zymi ≥ 0.9 `ask:` step to delegate exactly that one decision to whoever ran
-it:
+Two of the miner's decisions were always judgment, not counting: *naming* a
+theme the lexicon has no words for, and *overruling* the filter when a real
+procedure falls just short of the 60% bar. Instead of hardcoding more
+keywords or bolting on a headless LLM call, the assisted pipeline uses zymi
+≥ 0.9 `ask:` steps to delegate exactly those two decisions to whoever ran it:
 
 ```bash
 zymi run hotpath_miner_assisted
 ```
 
-The pipeline scans, builds the lexicon-gap digest, then **parks and asks the
-caller** — you at the terminal, or the connected agent under `zymi mcp serve` —
-to name new `{label: [substrings]}` buckets (or answer `none`). The answer is
-merged into `data/intents.json` and scoring continues with the enriched
-lexicon. An agent driving the miner non-interactively can pipe its answer:
+The run **parks twice and asks the caller** — you at the terminal, or the
+connected agent under `zymi mcp serve`:
+
+1. after the gap digest: name new theme buckets for what the lexicon missed —
+   `{"label": ["substring", ...]}` or plain `label: word, word` (or `none`);
+   merged into `data/intents.json`, scoring continues enriched.
+2. after classifying: the red list's evidence sheet (closest sequence vs the
+   60% bar, commands shared across sessions) — vouch for candidates that
+   really are one repeatable procedure, comma-separated (or `none`); saved to
+   `data/overrides.json` and lifted to the green list, marked ⚠️
+   caller-vouched, on this and every future run.
+
+`none` is always a safe answer to both. An agent driving the miner
+non-interactively pipes its answers, one line per question:
 
 ```bash
-printf '%s' '{"spark-job": ["spark", "airflow"]}' | zymi run hotpath_miner_assisted
+printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'spark-job' \
+  | zymi run hotpath_miner_assisted
 ```
 
-Counting stays deterministic and keyless; the only judgment in the loop is
-the one that was always judgment — vocabulary. Run it with no one to answer
-and the ask step fails loudly while the rest degrades to the plain
-deterministic run.
+Counting stays deterministic and keyless. Run it with no one to answer and
+the ask steps fail loudly while the rest degrades to the plain deterministic
+run.
 
 ## The filter (why frequency ≠ compilability)
 
@@ -184,6 +193,11 @@ the dangerous step gated.
   candidates are tagged (`🆕`, `↑`).
 - `data/promoted.json` — list of candidate keys you've already compiled;
   they drop out of the green list into ⚪ Suppressed (the de-opt hook).
+- `data/overrides.json` — judgment keys the caller vouched for in a review
+  ask; they lift out of the red list into green, marked ⚠️ caller-vouched
+  (the mirror hook: promoted removes greens, overrides promote reds).
+- `data/intents.json` — the personal theme lexicon; grown by hand or by
+  assisted-run answers.
 
 ## Status
 

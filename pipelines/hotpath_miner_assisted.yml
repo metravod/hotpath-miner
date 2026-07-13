@@ -1,16 +1,19 @@
 name: hotpath_miner_assisted
 description: >-
-  The deterministic miner plus exactly one ask step (zymi >= 0.9, ADR-0042):
-  before scoring, show the lexicon-gap digest to whoever called the pipeline
-  and merge their proposed intent buckets into the lexicon. Counting stays
-  deterministic — only the NAMING of uncovered themes is delegated, because
-  vocabulary is judgment, not counting.
+  The deterministic miner plus exactly two ask steps (zymi >= 0.9, ADR-0042).
+  Before scoring, the caller names the lexicon's blind spots; after
+  classifying, the caller reviews the red list against its evidence sheet and
+  may vouch for a false negative. Counting stays deterministic — only the two
+  decisions that were always judgment (vocabulary, and overruling the filter)
+  are delegated.
 #
-# Who answers the ask: a human at the terminal under `zymi run`, or the
-# connected agent under `zymi mcp serve`. Piping works too:
-#   printf '%s' '{"spark-job": ["spark"]}' | zymi run hotpath_miner_assisted
-# Run non-interactively with no answer at all and the ask step fails, the
-# merge no-ops, and the rest degrades to the plain deterministic run
+# Who answers: a human at the terminal under `zymi run`, or the connected
+# agent under `zymi mcp serve`. Piping works too — one line per question,
+# `none` is always a safe answer:
+#   printf '%s\n%s\n' '{"spark-job": ["spark"]}' 'spark-job' \
+#     | zymi run hotpath_miner_assisted
+# Run non-interactively with no answers at all and the ask steps fail, both
+# merges no-op, and the rest degrades to the plain deterministic run
 # (exit code is non-zero so the degradation is loud).
 
 steps:
@@ -55,9 +58,35 @@ steps:
     tool: classify
     depends_on: [score]
 
+  - id: review_digest
+    tool: judgment_digest
+    depends_on: [classify]
+
+  - id: review
+    ask: |
+      hotpath-miner: these asks recur in your history but never showed one
+      dominant command procedure, so they are headed for the red
+      "keep interpreted, do NOT compile" list. That verdict is usually right —
+      but occasionally a real procedure falls just short of the bar. The
+      evidence:
+
+      ${steps.review_digest.output}
+
+      If one of these really IS a single repeatable procedure you would want
+      automated, reply with its name (comma-separated if several, e.g.
+      `spark-job, deploy-docs`). Otherwise — and whenever unsure — reply
+      `none`; that is always safe.
+    depends_on: [review_digest]
+
+  - id: apply
+    tool: apply_overrides
+    args:
+      answer: "${steps.review.output}"
+    depends_on: [review]
+
   - id: report
     tool: report
-    depends_on: [classify, gaps_after]
+    depends_on: [apply, gaps_after]
 
 output:
   step: report

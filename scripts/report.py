@@ -3,15 +3,17 @@
 candidates, and emit the markdown report (stdout = pipeline output).
 
 State lives in data/state.json (key -> sessions, last run) so candidates that
-"heat up" over runs are visible. data/promoted.json (optional, a list of keys
-you've already compiled into pipelines) is suppressed from the green list —
-this is the de-opt / feedback hook.
+"heat up" over runs are visible. Two feedback hooks, mirror images:
+data/promoted.json (keys you've already compiled) removes greens into
+⚪ Suppressed; data/overrides.json (judgment keys the caller vouched for in a
+review ask) lifts reds into the green list, clearly marked.
 """
 import json, os, sys, datetime
 
 IN = "data/classified.json"
 STATE = "data/state.json"
 PROMOTED = "data/promoted.json"
+OVERRIDES = "data/overrides.json"
 REPORT = "data/report.md"
 
 
@@ -34,9 +36,25 @@ def main():
     data = json.load(open(IN))
     prev = load(STATE, {})
     promoted = set(load(PROMOTED, []))
+    overrides = set(load(OVERRIDES, []))
 
     compilable = data["compilable"]
     judgment = data["judgment"]
+
+    # caller-vouched reds: the review ask said these ARE one repeatable
+    # procedure despite the filter — lift them to green, visibly marked, and
+    # keep them there on future runs (until promoted, like any green).
+    lifted = [c for c in judgment if c["key"] in overrides]
+    judgment = [c for c in judgment if c["key"] not in overrides]
+    for c in lifted:
+        c["verdict"] = "compilable"
+        c["override"] = True
+        c["rationale"] = ("caller override: vouched as a repeatable procedure "
+                          "despite no dominant sequence — double-check during promote")
+    if lifted:
+        compilable = sorted(compilable + lifted,
+                            key=lambda r: (-len(r["projects"]), -r["weight"],
+                                           -r.get("count", 0)))
     live = [c for c in compilable if c["key"] not in promoted]
     suppressed = [c for c in compilable if c["key"] in promoted]
     # cross-project hotpaths are the portable, valuable ones; single-project
@@ -60,6 +78,8 @@ def main():
         L.append("_none above threshold_\n")
     for c in cross[:15]:
         tag = delta_tag(c["key"], c["sessions"], prev)
+        if c.get("override"):
+            tag += " ⚠️ caller-vouched"
         breadth = f"{len(c['projects'])} proj / {c['sessions']} sess"
         L.append(f"- **`{name(c)}`** — {breadth}{tag}")
         L.append(f"  - projects: {', '.join(c['projects'])}")
@@ -73,6 +93,8 @@ def main():
         L.append(f"\n### project-local hotpaths ({len(local)}) — lower priority")
         for c in local[:8]:
             tag = delta_tag(c["key"], c["sessions"], prev)
+            if c.get("override"):
+                tag += " ⚠️ caller-vouched"
             L.append(f"- `{name(c)}` — {c['projects'][0]} / {c['sessions']} sess{tag}")
         if len(local) > 8:
             L.append(f"- _…+{len(local) - 8} more_")
@@ -87,6 +109,10 @@ def main():
         if c.get("examples"):
             L.append(f"  - e.g. {c['examples'][0]}")
         L.append(f"  - _{c['rationale']}_")
+    if judgment and os.path.exists("data/judgment_digest.md"):
+        L.append("\n_think one of these IS a repeatable procedure? evidence per "
+                 "candidate: `data/judgment_digest.md` · vouch for it via "
+                 "`zymi run hotpath_miner_assisted`_")
 
     if suppressed:
         L.append("\n## ⚪ Suppressed (already promoted)")

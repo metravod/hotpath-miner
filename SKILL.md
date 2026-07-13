@@ -42,7 +42,13 @@ uv tool install zymi-core     # preferred; puts `zymi` on PATH
 
 No API key is needed — the miner has no LLM step.
 
-## 2. Mine
+## 2. Mine — the user pressed one button, you do the rest
+
+The user said "find my hotpaths" and is done; everything below is yours.
+Assume they are NOT a developer: no JSON, no env vars, no jargon in what you
+show them — thresholds and file paths are for you, not for them.
+
+**Pass 1 — deterministic (never asks anything):**
 
 ```bash
 cd SKILL_DIR && zymi run hotpath_miner
@@ -72,23 +78,49 @@ Tuning, if the user's history is small or the report is noisy:
   `scripts/intent_lexicon.py`; a personal `{label: [substrings]}` dict in
   `data/intents.json` replaces them.
 
-### Naming the lexicon's blind spots (you are the brains here)
+### Pass 2 — assisted (you are the brains; the user just confirms)
 
-The report's **🕳 Lexicon blind spots** footer says how many sessions matched
-no theme bucket. If that number is large (or the intent section looks empty /
-wrong), read `data/lexicon_gaps.md` — recurring words from the uncovered
-sessions. Draft new buckets **from the user's own vocabulary**, confirm the
-labels with the user, then feed your answer to the assisted pipeline, which
-merges it into `data/intents.json` and re-mines in one go:
+The miner leaves exactly two judgment calls open, and you answer both. After
+pass 1, check:
+
+1. **Lexicon blind spots** — the report's 🕳 footer counts sessions no theme
+   bucket matched. If that's a big share (or the intent section looks empty /
+   wrong), read `data/lexicon_gaps.md`: recurring words from the uncovered
+   sessions. Draft new buckets from the **user's own vocabulary** — substrings
+   lowercased, ≥ 3 chars, words they actually type, not descriptions.
+2. **Red-list review** — read `data/judgment_digest.md`: per red candidate,
+   how close its best command sequence came to the 60% bar and which commands
+   its sessions share. Vouch for a candidate ONLY if the evidence shows one
+   repeatable procedure (e.g. the same command in nearly every session);
+   when in doubt, don't — red is the safe verdict.
+
+If either answer is non-empty, confirm with the user in ONE short,
+plain-language message, e.g.: *"I see you often ask about Spark jobs — I'll
+start tracking that theme. And it looks like those runs are really one
+repeatable procedure; treat it as automatable?"* Never show them JSON or ask
+them to pick thresholds. Then run the assisted pass, answering both questions
+yourself — one line per question, `none` where you have nothing:
 
 ```bash
-printf '%s' '{"spark-job": ["spark", "airflow"]}' | zymi run hotpath_miner_assisted
+printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'spark-job' \
+  | zymi run hotpath_miner_assisted
 ```
 
-(Interactive humans can just run `zymi run hotpath_miner_assisted` and answer
-the question at the terminal; answering `none` is always safe.) Substrings
-must be lowercased, ≥ 3 chars, and words the user actually types — not
-descriptions of the theme.
+- line 1 → new lexicon buckets, JSON `{label: [substrings]}` (or `none`);
+  merged into `data/intents.json`.
+- line 2 → red candidates to vouch for, comma-separated names from the
+  judgment list (or `none`); saved to `data/overrides.json` and lifted into
+  the green list, marked ⚠️ caller-vouched, on this and every future run.
+
+Both answers stick, so pass 2 is only needed again when new blind spots or
+questionable reds appear. If both answers would be `none`, skip pass 2
+entirely — pass 1's report is already the final answer. (A human running
+this by hand can instead just run `zymi run hotpath_miner_assisted` and
+answer the two questions at the terminal in plain text; `none` is always
+safe, and `label: word, word` works in place of JSON.)
+
+Present the final report per the guidance above. A ⚠️ caller-vouched green
+is still a candidate, not a certainty — say so if you recommend one.
 
 If `~/.claude/projects` is empty or missing, say so — there is nothing to mine
 until the user has some Claude Code history.

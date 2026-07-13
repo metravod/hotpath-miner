@@ -25,14 +25,24 @@ def merge_intents(answer: str) -> str:
     if not a or a.lower() in ("none", "no", "нет") or a.startswith("[ask failed]"):
         return "lexicon unchanged (no usable answer)"
     start, end = a.find("{"), a.rfind("}")
-    if start < 0 or end <= start:
-        return f"lexicon unchanged (no JSON object in answer: {a[:80]!r})"
-    try:
-        new = json.loads(a[start:end + 1])
-    except Exception as e:
-        return f"lexicon unchanged (bad JSON in answer: {e})"
-    if not isinstance(new, dict):
-        return "lexicon unchanged (answer JSON is not an object)"
+    if 0 <= start < end:
+        try:
+            new = json.loads(a[start:end + 1])
+        except Exception as e:
+            return f"lexicon unchanged (bad JSON in answer: {e})"
+        if not isinstance(new, dict):
+            return "lexicon unchanged (answer JSON is not an object)"
+    else:
+        # no JSON — accept the plain-text form a human types at the terminal:
+        # one bucket per line, "label: word, word"
+        new = {}
+        for line in a.splitlines():
+            if ":" not in line:
+                continue
+            label, _, rest = line.partition(":")
+            new[label.strip().strip("`'\"*-")] = [w.strip() for w in rest.split(",")]
+        if not new:
+            return f"lexicon unchanged (could not parse answer: {a[:80]!r})"
 
     sys.path.insert(0, "scripts")
     from intent_lexicon import load as load_lexicon, lexicon_path

@@ -7,8 +7,9 @@
 # lives in the interactive agent, driven by the promote-hotpath skill).
 #
 # Run:  zymi run hotpath_miner            # fully deterministic
-#       zymi run hotpath_miner_assisted   # + one ask step: the caller names
-#                                         #   lexicon blind spots (ADR-0042)
+#       zymi run hotpath_miner_assisted   # + two ask steps (ADR-0042): the
+#                                         #   caller names lexicon blind spots
+#                                         #   and reviews the red list
 name: hotpath-miner
 version: "0.2"
 

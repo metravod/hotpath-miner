@@ -1,0 +1,13 @@
+name: judgment_digest
+description: >-
+  Evidence sheet for the red (judgment) list: per candidate, the closest
+  command sequence vs the 60% compile bar and the commands its sessions
+  share. Deterministic; feeds the review ask step in the assisted pipeline.
+parameters:
+  type: object
+  properties: {}
+  required: []
+implementation:
+  kind: shell
+  command_template: "python3 scripts/judgment_digest.py"
+  timeout_secs: 120
