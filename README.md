@@ -88,6 +88,42 @@ detector — which is why every run also emits `data/lexicon_gaps.md` (what
 recurs in the sessions no bucket matched), and why the assisted run below
 exists.
 
+## Privacy — verify, don't trust
+
+The miner analyses your interaction history, so the guarantees should be
+checkable, not vibes:
+
+- **Reads**: `~/.claude/projects/**/*.jsonl` (or `HPM_ROOT`) — read-only.
+- **Writes**: only `data/` inside this directory, plus the engine's local
+  event log `.zymi/`. Both are gitignored (a `git push` cannot leak them)
+  and disposable — delete them any time; every file regenerates on the next
+  run.
+- **Network: none.** The mining path (`scan → gaps → score → classify →
+  digest → report`) is ~1100 lines of stdlib-only Python with zero network
+  code — no HTTP client, no sockets, no telemetry. Check for yourself:
+
+  ```bash
+  grep -rn "urlopen\|requests\|socket\|http" scripts/*.py tools/*.py
+  ```
+
+  The only hits are `scripts/vpn_*` / `xui_common.py` — a bundled *example*
+  of what a promoted pipeline looks like. Nothing in the miner imports them;
+  they run only if you explicitly invoke `zymi run vpn_provision`, and then
+  they talk to *your own server* over *your own ssh key*. The bluntest
+  verification: turn Wi-Fi off — the miner runs fine.
+- **Engine policy**: `project.yml` restricts the engine to executing
+  `python3 scripts/*` — a step cannot quietly become a `curl`.
+- **Minimisation**: prompts are truncated to 160 chars at scan time, and
+  secret-looking spans (API keys, JWTs, `password=…`) are masked before they
+  reach `data/`. Commands are reduced to their verb skeleton (`ssh`,
+  `npm run`) — arguments are dropped entirely.
+- **The one honest caveat**: the report and the assisted-run digests quote
+  short (truncated, masked) excerpts of your own prompts — that's what makes
+  the verdicts auditable. If an *agent* drives the miner, those excerpts
+  enter its model context like any file it reads: the same trust boundary as
+  the rest of your Claude Code session, nothing extra. Treat `data/` as
+  private and don't paste it anywhere public.
+
 ## Assisted run — two questions to the caller
 
 Two of the miner's decisions were always judgment, not counting: *naming* a

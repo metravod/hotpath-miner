@@ -149,4 +149,9 @@ of re-deriving it. After a successful promote, append the candidate's key to
 - Never run a freshly compiled pipeline against the user's live systems —
   build + validate-load only; the first invocation is theirs.
 - Never put a secret in YAML or in the report; secrets go to a gitignored `.env`.
-- The report is private data. Quote single lines to discuss, don't export it.
+- The report AND the digests quote the user's own prompts — private data.
+  Quote single lines to discuss; never export them, paste them into anything
+  public, or send them to any external service.
+- If the user asks whether this leaks their history anywhere: no — the miner
+  is local, offline and telemetry-free, and the README's **Privacy** section
+  shows how to verify that claim rather than trust it. Walk them through it.

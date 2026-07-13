@@ -87,10 +87,27 @@ def norm(cmd: str):
     return os.path.basename(h)
 
 
+# Best-effort secret masking (defence in depth): prompt excerpts are quoted in
+# the report and the assisted-run digests, so anything that LOOKS like a
+# credential is masked before it ever reaches data/. Verbs need no masking —
+# norm() drops command arguments entirely.
+SECRET_RE = re.compile(
+    r"(-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    r"|\beyJ[A-Za-z0-9_-]{14,}\.[A-Za-z0-9_.-]{8,}"                 # JWT
+    r"|\b(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|glpat|AKIA)[A-Za-z0-9_-]{12,}"
+    r"|\b[A-Fa-f0-9]{32,}\b"                                        # long hex / SHA
+    r"|(?<=[Bb]earer )[A-Za-z0-9._~+/=-]{16,}"
+    r")")
+KEYVAL_RE = re.compile(
+    r"(?i)\b(password|passwd|пароль|token|токен|secret|api[_-]?key)(\s*[:=]\s*)\S+")
+
+
 def clean_prompt(t: str):
     t = t.strip().replace("\n", " ")
     if not t or t.startswith("<") or "tool_result" in t or "caveat" in t.lower():
         return None
+    t = SECRET_RE.sub("‹redacted›", t)
+    t = KEYVAL_RE.sub(r"\1\2‹redacted›", t)
     return t[:160]
 
 
