@@ -21,12 +21,19 @@ MIN_SESSIONS = int(os.environ.get("HPM_MIN_SESSIONS", "2"))  # rule-of-three-ish
 JACCARD_DEEP = float(os.environ.get("HPM_JACCARD_DEEP", "0.4"))
 
 # Single infra/action verbs distinctive enough to be a candidate on their own
-# (deploy / provision / asset-build). Deliberately excludes generic verbs.
-HIGH_VALUE = {"ssh", "scp", "rsync", "vite", "vhs", "ffmpeg", "zola", "docker"}
+# (deploy / provision / asset-build). Matched against the HEAD token of the
+# verb, so MULTI forms count too ("docker build", "kubectl apply").
+# Deliberately excludes generic verbs.
+HIGH_VALUE = {"ssh", "scp", "rsync", "vite", "vhs", "ffmpeg", "zola", "hugo",
+              "jekyll", "docker", "kubectl", "terraform", "ansible",
+              "ansible-playbook", "helm", "aws", "gcloud", "az", "fly",
+              "flyctl", "vercel", "netlify", "wrangler", "heroku", "certbot",
+              "flutter"}
 
 # Verbs that are too generic to define a hotpath by themselves — a candidate
 # made *entirely* of these is dropped (curl-only, sqlite3-only, …).
-GENERIC = {"curl", "wget", "sqlite3", "python3 -c", "python3 -", "git status",
+GENERIC = {"curl", "wget", "sqlite3", "psql", "mysql", "redis-cli",
+           "python3 -c", "python3 -", "git status",
            "git log", "git diff", "git show", "tail", "open", "gh run", "gh api"}
 
 # Intent buckets: label -> substrings (lowercased) matched against prompts.
@@ -66,7 +73,7 @@ def main():
         verbs = s["verbs"]
         # n=1 only for high-value infra verbs; n=2..4 for sequences, but skip
         # pure repetition (ssh->ssh->ssh) — the unigram already captures it.
-        grams = [(v,) for v in set(verbs) if v in HIGH_VALUE]
+        grams = [(v,) for v in set(verbs) if v.split()[0] in HIGH_VALUE]
         for n in (2, 3, 4):
             for g in ngrams(verbs, n):
                 if len(set(g)) == 1:

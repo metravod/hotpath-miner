@@ -13,16 +13,22 @@ what the current lexicon is.
 import json, os
 
 DEFAULTS = {
-    "deploy":        ["деплой", "deploy", "выкат", "задепло", "ship it"],
-    "vpn-provision": ["vpn", "wireguard", "xray", "vless"],
-    "release/tag":   ["релиз", "release", "тэг", "тег", "запушь", "tag and push"],
-    "write-content": ["пост", "статью", "статья", "draft", "черновик", "hacker news",
-                      "телеграм", "habr", "хабр", "blog"],
-    "outreach-dm":   ["линкедин", "linkedin", "outreach", "cover letter"],
+    "deploy":        ["деплой", "deploy", "выкат", "задепло", "ship it", "в прод",
+                      "to prod"],
+    "release/tag":   ["релиз", "release", "тэг", "тег", "запушь", "tag and push",
+                      "changelog"],
+    "fix-ci":        ["github actions", "гитхаб экшн", "workflow", "пайплайн",
+                      "ci fail", "ci is red", "ci упал", "почини ci"],
+    "fix-tests":     ["тесты падают", "тест падает", "почини тесты", "failing test",
+                      "tests fail", "test fails", "flaky"],
+    "db-migration":  ["миграци", "migration", "alembic", "schema change"],
+    "write-content": ["пост ", "статью", "статья", "draft", "черновик", "blog",
+                      "блог"],
     "save-memory":   ["в память", "запиши", "обнови память", "сохрани", "remember this"],
     "research-repo": ["проанализ", "глянь репу", "research", "собери отчёт",
                       "что думаешь насчёт", "analyze this repo"],
-    "build-asset":   ["gif", "демо", "слайд", "диаграмм", "favicon", "фавикон", "logo"],
+    "build-asset":   ["gif", "демо", "слайд", "диаграмм", "favicon", "фавикон",
+                      "logo", "логотип", "screenshot", "скриншот"],
 }
 
 

@@ -20,23 +20,41 @@ NOISE = {
 MULTI = {
     "git","cargo","zymi","uv","gh","maturin","pip","python","python3","npm",
     "node","pnpm","yarn","docker","make","pytest","ruff","poetry","brew",
+    "kubectl","terraform","helm","aws","gcloud","az","fly","flyctl","wrangler",
+    "vercel","netlify","heroku","supabase","go","bun","deno","dotnet","gradle",
+    "mvn","rails","bundle","flutter","composer","mix",
 }
 
 # Deep scan: work often hides INSIDE a heredoc / `ssh host '...'` / `bash -s`,
 # so the outer verb is just `ssh` and the real action is invisible to the
 # sequence miner. Tag the command body by substring → an infra co-occurrence
 # signal that surfaces things like server-prep that outer-verb scan misses.
+# NB: adding entries is safe; renaming an existing TAG changes deep{...}
+# candidate keys and resets their state/promoted tracking.
 DEEP = {
     "ssh-keygen":"ssh-key", "sshpass":"ssh-key", "authorized_keys":"ssh-key",
     "PasswordAuthentication":"sshd-harden", "PermitRootLogin":"sshd-harden",
     "sshd_config":"sshd-harden",
-    "ufw":"firewall", "iptables":"firewall", "fail2ban":"firewall",
+    "ufw":"firewall", "iptables":"firewall", "nftables":"firewall",
+    "fail2ban":"firewall",
     "apt-get install":"pkg-install", "apt install":"pkg-install",
-    "DEBIAN_FRONTEND":"pkg-install",
-    "systemctl":"systemd", "x-ui":"xui", "3x-ui":"xui", "xray":"xui",
+    "DEBIAN_FRONTEND":"pkg-install", "dnf install":"pkg-install",
+    "yum install":"pkg-install",
+    "systemctl":"systemd", "journalctl":"systemd",
+    "x-ui":"xui", "3x-ui":"xui", "xray":"xui",
     "x25519":"reality-key", "realitySettings":"reality-key",
-    "certbot":"tls", "nginx":"web", "growpart":"disk", "resize2fs":"disk",
-    "useradd":"user", "usermod":"user", "docker run":"container",
+    "wireguard":"vpn", "wg-quick":"vpn", "tailscale":"vpn", "openvpn":"vpn",
+    "certbot":"tls", "acme.sh":"tls", "letsencrypt":"tls",
+    "nginx":"web", "caddy":"web", "apache2":"web", "traefik":"web",
+    "growpart":"disk", "resize2fs":"disk", "mkfs":"disk", "fstab":"disk",
+    "swapon":"disk",
+    "useradd":"user", "usermod":"user", "adduser":"user",
+    "docker run":"container", "docker compose":"container",
+    "docker-compose":"container", "podman":"container",
+    "pg_dump":"db-backup", "pg_restore":"db-backup", "mysqldump":"db-backup",
+    "crontab":"cron", "/etc/cron":"cron",
+    "restic":"backup", "rclone":"backup", "borgmatic":"backup",
+    "kubeadm":"k8s", "k3s":"k8s",
 }
 
 
