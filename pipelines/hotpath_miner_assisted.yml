@@ -84,9 +84,16 @@ steps:
       answer: "${steps.review.output}"
     depends_on: [review]
 
+  # refresh the evidence sheet AFTER the overrides land, so the file the
+  # report points at marks a just-vouched candidate as green instead of
+  # still listing it red
+  - id: digest_after
+    tool: judgment_digest
+    depends_on: [apply]
+
   - id: report
     tool: report
-    depends_on: [apply, gaps_after]
+    depends_on: [digest_after, gaps_after]
 
 output:
   step: report

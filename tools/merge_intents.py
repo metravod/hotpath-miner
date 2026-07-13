@@ -12,6 +12,7 @@ deterministic run.
 """
 import json
 import os
+import re
 import sys
 
 from zymi import tool
@@ -34,13 +35,23 @@ def merge_intents(answer: str) -> str:
             return "lexicon unchanged (answer JSON is not an object)"
     else:
         # no JSON — accept the plain-text form a human types at the terminal:
-        # one bucket per line, "label: word, word"
+        # one bucket per line, "label: word, word". Deliberately strict:
+        # without this, any colon-bearing prose ("Sure: adding spark",
+        # an engine error message) would silently become a lexicon bucket.
+        # A label is a single token; a substring is what a user actually
+        # types in a prompt — one or two words, like the gap digest mines.
+        label_re = re.compile(r"[a-zа-яё0-9][a-zа-яё0-9_.-]*", re.IGNORECASE)
         new = {}
         for line in a.splitlines():
-            if ":" not in line:
+            label, sep, rest = line.partition(":")
+            label = label.strip().strip("`'\"*-")
+            if not sep or not label_re.fullmatch(label):
                 continue
-            label, _, rest = line.partition(":")
-            new[label.strip().strip("`'\"*-")] = [w.strip() for w in rest.split(",")]
+            subs = [w.strip() for w in rest.split(",")]
+            subs = [w for w in subs if w and len(w.split()) <= 2]
+            if not subs:
+                continue
+            new[label] = subs
         if not new:
             return f"lexicon unchanged (could not parse answer: {a[:80]!r})"
 

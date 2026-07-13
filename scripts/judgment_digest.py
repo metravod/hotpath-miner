@@ -16,6 +16,7 @@ import json, os, sys, collections
 CLASSIFIED = "data/classified.json"
 CANDIDATES = "data/candidates.json"
 RECORDS = "data/records.json"
+OVERRIDES = "data/overrides.json"
 OUT_MD = "data/judgment_digest.md"
 TOP_VERBS = 5
 
@@ -26,20 +27,33 @@ def main():
     verbs_by_session = {}
     for s in json.load(open(RECORDS))["sessions"]:
         verbs_by_session[f"{s['project']}:{s['session']}"] = s["verbs"]
+    # already-vouched keys stay in the digest — their evidence is what you
+    # double-check during promote — but are marked so nobody re-reviews a
+    # candidate that is already on the green list
+    try:
+        vouched = set(json.load(open(OVERRIDES)))
+    except Exception:
+        vouched = set()
+    pending = [c for c in judgment if c["key"] not in vouched]
 
-    L = [f"judgment-digest: {len(judgment)} frequent asks with no dominant "
-         "command sequence"]
-    if not judgment:
+    head = (f"judgment-digest: {len(pending)} frequent asks with no dominant "
+            "command sequence")
+    if len(pending) < len(judgment):
+        head += (f" (+{len(judgment) - len(pending)} already caller-vouched, "
+                 "kept below for their evidence)")
+    L = [head]
+    if not pending:
         L.append("")
-        L.append("Nothing to review — the red list is empty.")
-    else:
+        L.append("Nothing to review — every red candidate is either absent "
+                 "or already vouched.")
+    if judgment:
         L.append("")
         L.append("For each: the closest command sequence and how much of the "
                  "sessions it covers (the compile bar is 60%), plus the "
                  "commands the sessions share. A real procedure hides here "
                  "only if most sessions run the same commands.")
         L.append("")
-        for c in judgment:
+        for c in pending + [c for c in judgment if c["key"] in vouched]:
             skeys = set(c["session_keys"])
             best, backing = 0, None
             for s in seq:
@@ -51,8 +65,9 @@ def main():
                 shared_verbs.update(set(verbs_by_session.get(k, [])))
             top = [f"`{v}` ({n}/{len(skeys)})" for v, n in
                    shared_verbs.most_common(TOP_VERBS)]
+            mark = " — ✅ already caller-vouched (green)" if c["key"] in vouched else ""
             L.append(f"- **{c['key']}** — {c['sessions']} sess / "
-                     f"{len(c['projects'])} proj")
+                     f"{len(c['projects'])} proj{mark}")
             if backing:
                 L.append(f"  - closest sequence: `{' -> '.join(backing['pattern'])}` "
                          f"covers {best}/{len(skeys)} sessions "
@@ -70,7 +85,8 @@ def main():
     os.makedirs("data", exist_ok=True)
     with open(OUT_MD, "w") as fh:
         fh.write(digest)
-    print(f"judgment_digest: {len(judgment)} judgment candidates -> {OUT_MD}",
+    print(f"judgment_digest: {len(pending)} pending / "
+          f"{len(judgment) - len(pending)} vouched -> {OUT_MD}",
           file=sys.stderr)
     print(digest)
 

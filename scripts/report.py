@@ -50,7 +50,8 @@ def main():
         c["verdict"] = "compilable"
         c["override"] = True
         c["rationale"] = ("caller override: vouched as a repeatable procedure "
-                          "despite no dominant sequence — double-check during promote")
+                          "despite no dominant sequence — double-check its "
+                          "evidence in data/judgment_digest.md during promote")
     if lifted:
         compilable = sorted(compilable + lifted,
                             key=lambda r: (-len(r["projects"]), -r["weight"],

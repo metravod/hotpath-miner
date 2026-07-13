@@ -92,7 +92,10 @@ pass 1, check:
    how close its best command sequence came to the 60% bar and which commands
    its sessions share. Vouch for a candidate ONLY if the evidence shows one
    repeatable procedure (e.g. the same command in nearly every session);
-   when in doubt, don't — red is the safe verdict.
+   when in doubt, don't — red is the safe verdict. Never vouch for a bucket
+   you are only now creating in answer 1: its evidence sheet doesn't exist
+   yet, so you'd be vouching blind. If it's real, it shows up on the next
+   run's red list *with* evidence — vouch then.
 
 If either answer is non-empty, confirm with the user in ONE short,
 plain-language message, e.g.: *"I see you often ask about Spark jobs — I'll
@@ -102,22 +105,24 @@ them to pick thresholds. Then run the assisted pass, answering both questions
 yourself — one line per question, `none` where you have nothing:
 
 ```bash
-printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'spark-job' \
+printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'vpn-provision' \
   | zymi run hotpath_miner_assisted
 ```
 
 - line 1 → new lexicon buckets, JSON `{label: [substrings]}` (or `none`);
   merged into `data/intents.json`.
-- line 2 → red candidates to vouch for, comma-separated names from the
-  judgment list (or `none`); saved to `data/overrides.json` and lifted into
-  the green list, marked ⚠️ caller-vouched, on this and every future run.
+- line 2 → red candidates to vouch for, comma-separated names **from pass 1's
+  judgment digest** (or `none`); saved to `data/overrides.json` and lifted
+  into the green list, marked ⚠️ caller-vouched, on this and every future run.
 
 Both answers stick, so pass 2 is only needed again when new blind spots or
 questionable reds appear. If both answers would be `none`, skip pass 2
-entirely — pass 1's report is already the final answer. (A human running
-this by hand can instead just run `zymi run hotpath_miner_assisted` and
-answer the two questions at the terminal in plain text; `none` is always
-safe, and `label: word, word` works in place of JSON.)
+entirely — pass 1's report is already the final answer. To retract a vouch
+that turned out wrong, remove its name from `data/overrides.json` and re-run.
+(A human running this by hand can instead just run
+`zymi run hotpath_miner_assisted` and answer the two questions at the
+terminal in plain text; `none` is always safe, and a single-token
+`label: word, word` line works in place of JSON.)
 
 Present the final report per the guidance above. A ⚠️ caller-vouched green
 is still a candidate, not a certainty — say so if you recommend one.

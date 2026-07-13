@@ -32,9 +32,12 @@ steps:
     tool: judgment_digest
     depends_on: [classify]
 
+  # gaps is a real dependency: report.py reads data/lexicon_gaps.md, so an
+  # undeclared edge would let report race a parallel gaps step (or read the
+  # previous run's file)
   - id: report
     tool: report
-    depends_on: [review_digest]
+    depends_on: [review_digest, gaps]
 
 output:
   step: report

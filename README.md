@@ -110,13 +110,16 @@ connected agent under `zymi mcp serve`:
    60% bar, commands shared across sessions) — vouch for candidates that
    really are one repeatable procedure, comma-separated (or `none`); saved to
    `data/overrides.json` and lifted to the green list, marked ⚠️
-   caller-vouched, on this and every future run.
+   caller-vouched, on this and every future run. To retract a vouch, remove
+   its name from `data/overrides.json`.
 
 `none` is always a safe answer to both. An agent driving the miner
-non-interactively pipes its answers, one line per question:
+non-interactively pipes its answers, one line per question — vouching only
+for names it saw in the *previous* run's evidence sheet, never for a bucket
+line 1 is only now creating:
 
 ```bash
-printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'spark-job' \
+printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'vpn-provision' \
   | zymi run hotpath_miner_assisted
 ```
 
