@@ -106,11 +106,8 @@ checkable, not vibes:
   grep -rn "urlopen\|requests\|socket\|http" scripts/*.py tools/*.py
   ```
 
-  The only hits are `scripts/vpn_*` / `xui_common.py` — a bundled *example*
-  of what a promoted pipeline looks like. Nothing in the miner imports them;
-  they run only if you explicitly invoke `zymi run vpn_provision`, and then
-  they talk to *your own server* over *your own ssh key*. The bluntest
-  verification: turn Wi-Fi off — the miner runs fine.
+  Expected output: nothing. The bluntest verification: turn Wi-Fi off —
+  the miner runs fine.
 - **Engine policy**: `project.yml` restricts the engine to executing
   `python3 scripts/*` — a step cannot quietly become a `curl`.
 - **Minimisation**: prompts are truncated to 160 chars at scan time, and
@@ -155,7 +152,7 @@ for names it saw in the *previous* run's evidence sheet, never for a bucket
 line 1 is only now creating:
 
 ```bash
-printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'vpn-provision' \
+printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'deploy-docs' \
   | zymi run hotpath_miner_assisted
 ```
 
@@ -170,7 +167,7 @@ a stable, observable command sequence?**
 
 - 🟢 **Compilable**: recurring command n-grams (`npm run -> tar -> ssh`,
   `git status -> git add`) and intents *backed* by such a sequence covering
-  ≥60% of their sessions (e.g. `vpn-provision` → `ssh`, `deploy` → `npm run -> tar`).
+  ≥60% of their sessions (e.g. `deploy` → `npm run -> tar -> ssh`).
 - 🔴 **Judgment**: frequent asks with no stable command sequence
   (`research-repo`, `write-content`). Hot, but every run does different things —
   keep them interpreted. This section existing is the proof the filter bites.
@@ -216,15 +213,15 @@ execute.
 
 ## Worked example: the first real compile
 
-[`pipelines/vpn_provision.yml`](pipelines/vpn_provision.yml) (+
-`tools/vpn_*.yml`, `scripts/vpn_*.py`) is the first candidate that went through
-this loop for real: 5 mined sessions of VPN-client thrash (panel-API 404s,
-locked-database direct-sqlite writes, phantom clients, reverts) distilled into
-a 2-step pipeline — authed read-only preflight, then an approval-gated
-add → restart → polling verify. It targets the author's specific server, so it
-won't run for you — it's in the repo as an honest sample of what a promote
-produces: secrets in `.env` (see `.env.example`), target-specifics as inputs,
-the dangerous step gated.
+The first candidate that went through this loop for real was a VPN-client
+provision procedure: 5 mined sessions of thrash (panel-API 404s,
+locked-database direct-sqlite writes, phantom clients, reverts) distilled
+into a 2-step pipeline — an authed read-only preflight, then an
+approval-gated add → restart → polling verify. It targets one specific
+server, so the pipeline itself stays out of the public repo — but its shape
+is what every promote should produce: secrets in a gitignored `.env`,
+target-specifics as pipeline inputs, the one mutating step approval-gated,
+a loud polling verify at the end.
 
 ## Feedback loop
 

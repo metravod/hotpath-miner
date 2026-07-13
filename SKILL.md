@@ -105,7 +105,7 @@ them to pick thresholds. Then run the assisted pass, answering both questions
 yourself — one line per question, `none` where you have nothing:
 
 ```bash
-printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'vpn-provision' \
+printf '%s\n%s\n' '{"spark-job": ["spark", "airflow"]}' 'deploy-docs' \
   | zymi run hotpath_miner_assisted
 ```
 

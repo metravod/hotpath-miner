@@ -7,3 +7,12 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/
+
+# personal promoted pipeline (local only — not part of the public skill)
+pipelines/vpn_provision.yml
+tools/vpn_add_client.yml
+tools/vpn_preflight.yml
+scripts/vpn_add_client.py
+scripts/vpn_preflight.py
+scripts/xui_common.py
+.env.example

@@ -3,7 +3,7 @@ name: promote-hotpath
 description: >
   Promote a mined hotpath into a zymi pipeline — the "compile" half of the
   LLM-as-compiler loop. Use after hotpath-miner has produced candidates and the
-  user picks one to turn into a reusable pipeline (e.g. "promote vpn-provision",
+  user picks one to turn into a reusable pipeline (e.g. "promote deploy",
   "compile the deploy hotpath", "let's turn this into a pipeline"). The agent
   distils the CONVERGED procedure out of the messy session history and drafts a
   safe, parameterised zymi pipeline. Triggers on: "promote <candidate>",
@@ -27,7 +27,7 @@ validate that the pipeline loads. The user runs the first real invocation.
 ## Preconditions
 
 - A miner run exists: `data/classified.json`. If not: `zymi run hotpath_miner`.
-- You know the candidate (the user names it, e.g. `vpn-provision`).
+- You know the candidate (the user names it, e.g. `deploy`).
 - The [zymi-skill](https://github.com/metravod/zymi-skill) is available for the
   pipeline/tool YAML surface — defer to it. If it isn't installed, fall back to
   the zymi docs (`zymi --help`, https://github.com/metravod/zymi-core) and the
