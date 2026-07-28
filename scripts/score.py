@@ -1,20 +1,30 @@
 #!/usr/bin/env python3
 """score: turn raw session records into two kinds of candidate.
 
-  sequence_candidates  recurring command n-grams (the compilable signal)
+  sequence_candidates  recurring command subsequences (the compilable signal)
   intent_candidates    recurring user-prompt themes (frequency only — the
                         classify stage decides which are actually compilable)
 
-Still no LLM: n-gram counting + substring keyword buckets.
-Writes data/candidates.json.
+Still no LLM: sequential-pattern counting (seqmine) + prompt clustering
+(intent_cluster). Writes data/candidates.json.
 """
 import json, math, os, sys, collections
 
 from intent_lexicon import load as load_lexicon
+from intent_cluster import cluster_prompts
+from seqmine import mine
 
 IN = "data/records.json"
 OUT = "data/candidates.json"
 MIN_SESSIONS = int(os.environ.get("HPM_MIN_SESSIONS", "2"))  # rule-of-three-ish
+# Gap tolerance for sequence mining: how many foreign commands may sit
+# between two steps of a pattern. 2 lets `add -> commit -> push` survive a
+# test run in the middle; raising it starts connecting coincidences.
+MAXGAP = int(os.environ.get("HPM_MAXGAP", "2"))
+# An UNNAMED cluster (no lexicon bucket vouches for it) needs more support
+# than a named one to become a candidate: a ~theme costs caller attention to
+# name, so it must earn it. Same knob as the gaps digest — same semantics.
+UNNAMED_MIN = max(MIN_SESSIONS, int(os.environ.get("HPM_GAPS_MIN_SESSIONS", "3")))
 # Deep co-occurrence clustering greed. Lower = merges more (fewer, fatter
 # clusters), higher = keeps stacks apart. 0.4 fits one-infra-stack histories;
 # raise it if a new stack gets absorbed into an old cluster.
@@ -36,19 +46,16 @@ GENERIC = {"curl", "wget", "sqlite3", "psql", "mysql", "redis-cli",
            "python3 -c", "python3 -", "git status",
            "git log", "git diff", "git show", "tail", "open", "gh run", "gh api"}
 
-# Intent buckets: label -> substrings (lowercased) matched against prompts.
-# Generic bilingual DEFAULTS live in scripts/intent_lexicon.py; a personal
-# lexicon in data/intents.json (gitignored; same {label: [substrings]} shape)
-# replaces them, or point HPM_INTENTS at another file. Themes the lexicon has
-# no words for are invisible here — lexicon_gaps.py surfaces them, and the
-# hotpath_miner_assisted pipeline asks the caller to name them.
+# Intent themes are FOUND by clustering the prompts (intent_cluster.py — any
+# language, no vocabulary needed); the lexicon only NAMES clusters it has
+# words for. Generic bilingual DEFAULTS live in scripts/intent_lexicon.py; a
+# personal lexicon in data/intents.json (gitignored; {label: [substrings]})
+# replaces them, or point HPM_INTENTS at another file. Clusters no bucket can
+# name come out as ~provisional candidates — lexicon_gaps.py digests them,
+# and the hotpath_miner_assisted pipeline asks the caller to name them.
 INTENT, _intents_file = load_lexicon()
 if _intents_file:
     print(f"score: intent lexicon from {_intents_file} ({len(INTENT)} buckets)", file=sys.stderr)
-
-
-def ngrams(seq, n):
-    return [tuple(seq[i:i + n]) for i in range(len(seq) - n + 1)]
 
 
 def project_weight(pairs):
@@ -65,71 +72,79 @@ def main():
     sessions = data["sessions"]
 
     # --- sequence candidates -------------------------------------------------
-    seq_sessions = collections.defaultdict(set)   # ngram -> {(proj,sess)}
-    seq_projects = collections.defaultdict(set)
-    seq_count = collections.Counter()
+    # Closed sequential patterns with a gap cap (seqmine.py): a hotpath is
+    # found even when sessions interleave it with other work. Consecutive
+    # repeats are collapsed first — rerunning a failing command is retry
+    # noise, the skeleton is the distinct action.
+    seq_input = []
+    uni_sessions = collections.defaultdict(set)   # high-value unigrams as before
     for s in sessions:
         key = (s["project"], s["session"])
-        verbs = s["verbs"]
-        # n=1 only for high-value infra verbs; n=2..4 for sequences, but skip
-        # pure repetition (ssh->ssh->ssh) — the unigram already captures it.
-        grams = [(v,) for v in set(verbs) if v.split()[0] in HIGH_VALUE]
-        for n in (2, 3, 4):
-            for g in ngrams(verbs, n):
-                if len(set(g)) == 1:
-                    continue
-                grams.append(g)
-        for g in grams:
-            seq_count[g] += 1
-        for g in set(grams):
-            seq_sessions[g].add(key)
-            seq_projects[g].add(s["project"])
+        verbs = [v for i, v in enumerate(s["verbs"])
+                 if i == 0 or v != s["verbs"][i - 1]]
+        seq_input.append((key, verbs))
+        for v in set(verbs):
+            if v.split()[0] in HIGH_VALUE:
+                uni_sessions[(v,)].add(key)
+
+    patterns = {g: (sess, cnt) for g, sess, cnt
+                in mine(seq_input, min_support=MIN_SESSIONS, maxgap=MAXGAP)}
+    for g, sess in uni_sessions.items():
+        if len(sess) >= MIN_SESSIONS and g not in patterns:
+            patterns[g] = (sess, len(sess))
 
     seq_candidates = []
-    for g, sess in seq_sessions.items():
-        if len(sess) < MIN_SESSIONS:
-            continue
+    for g, (sess, cnt) in patterns.items():
         if all(v in GENERIC for v in g):   # drop all-generic patterns (curl-only…)
             continue
         seq_candidates.append({
             "pattern": list(g),
             "sessions": len(sess),
             "weight": project_weight(sess),
-            "projects": sorted(seq_projects[g]),
-            "count": seq_count[g],
+            "projects": sorted({p for p, _ in sess}),
+            "count": cnt,
             "session_keys": [f"{p}:{s}" for p, s in sorted(sess)],
         })
-    # drop n-grams fully contained in a broader equally-spread one (keep richest)
     seq_candidates.sort(key=lambda c: (-c["weight"], -len(c["pattern"]), -c["count"]))
 
     # --- intent candidates ---------------------------------------------------
-    intent_sessions = collections.defaultdict(set)
-    intent_projects = collections.defaultdict(set)
-    intent_examples = collections.defaultdict(list)
+    # Themes come from clustering the prompts (language-agnostic); the
+    # lexicon names the clusters it can. Direct substring matching still runs
+    # as a recall floor for named buckets: a session whose prompt says
+    # "deploy" belongs to `deploy` even if its wording clustered elsewhere.
+    clusters = {c["label"]: c for c in cluster_prompts(sessions, INTENT)}
+
     for s in sessions:
         key = (s["project"], s["session"])
         joined = " || ".join(s["prompts"]).lower()
         for label, subs in INTENT.items():
-            if any(sub in joined for sub in subs):
-                intent_sessions[label].add(key)
-                intent_projects[label].add(s["project"])
-                if len(intent_examples[label]) < 4:
+            if not any(sub in joined for sub in subs):
+                continue
+            c = clusters.setdefault(label, {
+                "label": label, "named": True, "hints": [],
+                "sessions": set(), "projects": set(), "examples": []})
+            if key not in c["sessions"]:
+                c["sessions"].add(key)
+                c["projects"].add(s["project"])
+                if len(c["examples"]) < 4:
                     for p in s["prompts"]:
                         if any(sub in p.lower() for sub in subs):
-                            intent_examples[label].append(f"[{s['project']}] {p}")
+                            c["examples"].append(f"[{s['project']}] {p}")
                             break
 
     intent_candidates = []
-    for label, sess in intent_sessions.items():
-        if len(sess) < MIN_SESSIONS:
+    for c in clusters.values():
+        if len(c["sessions"]) < (MIN_SESSIONS if c["named"] else UNNAMED_MIN):
             continue
         intent_candidates.append({
-            "label": label,
-            "sessions": len(sess),
-            "weight": project_weight(sess),
-            "projects": sorted(intent_projects[label]),
-            "examples": intent_examples[label],
-            "session_keys": [f"{p}:{s}" for p, s in sorted(sess)],
+            "label": c["label"],
+            "named": c["named"],
+            "hints": c["hints"],
+            "sessions": len(c["sessions"]),
+            "weight": project_weight(c["sessions"]),
+            "projects": sorted(c["projects"]),
+            "examples": c["examples"],
+            "session_keys": [f"{p}:{s}" for p, s in sorted(c["sessions"])],
         })
     intent_candidates.sort(key=lambda c: (-len(c["projects"]), -c["weight"]))
 

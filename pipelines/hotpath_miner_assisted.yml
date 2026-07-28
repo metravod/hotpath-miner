@@ -26,9 +26,9 @@ steps:
 
   - id: suggest
     ask: |
-      hotpath-miner: the intent lexicon is substring-based, so themes it has
-      no words for are invisible. Here is what recurs in the sessions no
-      current bucket matches:
+      hotpath-miner: recurring themes are found by clustering the prompts,
+      but naming them is judgment. These themes recur in the history and no
+      lexicon bucket can name them yet:
 
       ${steps.gaps.output}
 

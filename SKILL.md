@@ -71,23 +71,36 @@ Tuning, if the user's history is small or the report is noisy:
 
 - `HPM_MIN_SESSIONS=3 zymi run hotpath_miner` — stricter rule-of-three
   (default 2; raise for busy histories, keep 2 for small ones).
+- `HPM_MAXGAP` (default 2) — how many foreign commands may sit between two
+  steps of a mined sequence; raise only if real procedures are splitting,
+  it connects coincidences fast.
 - `HPM_JACCARD_SEQ` (default 0.5) / `HPM_JACCARD_DEEP` (default 0.4) —
   clustering greed for verb-sets / deep infra tags; raise if unrelated work
   is fusing into one candidate, lower if one hotpath splits into several.
-- The prompt-theme buckets are substring lexicons: generic defaults live in
-  `scripts/intent_lexicon.py`; a personal `{label: [substrings]}` dict in
-  `data/intents.json` replaces them.
+- Prompt themes are found by clustering the prompts themselves — any
+  language, no vocabulary needed (`HPM_SIM`, default 0.25, is the
+  similarity bar: lower fuses themes, higher splits wordings). The lexicon
+  only NAMES clusters: generic defaults live in `scripts/intent_lexicon.py`;
+  a personal `{label: [substrings]}` dict in `data/intents.json` replaces
+  them. Clusters no bucket can name show up as `~hint-hint` labels.
+- `HPM_GAPS_MIN_SESSIONS` (default 3) / `HPM_GAPS_ENRICHMENT` (default 2.0) —
+  gates for the unnamed-theme digest. It is expected to list only a handful
+  of themes, or none; a naming-hint word is kept only if it is markedly
+  denser inside its theme than outside it, so filler is filtered by
+  measurement rather than by a stopword list. A short digest means the
+  lexicon is doing its naming job, not that the step is broken.
 
 ### Pass 2 — assisted (you are the brains; the user just confirms)
 
 The miner leaves exactly two judgment calls open, and you answer both. After
 pass 1, check:
 
-1. **Lexicon blind spots** — the report's 🕳 footer counts sessions no theme
-   bucket matched. If that's a big share (or the intent section looks empty /
-   wrong), read `data/lexicon_gaps.md`: recurring words from the uncovered
-   sessions. Draft new buckets from the **user's own vocabulary** — substrings
-   lowercased, ≥ 3 chars, words they actually type, not descriptions.
+1. **Lexicon blind spots** — the report's 🕳 footer counts recurring themes
+   no bucket can name (they appear in the report as `~hint-hint` labels).
+   Read `data/lexicon_gaps.md`: each unnamed theme comes with example
+   prompts and naming-hint words. Draft new buckets from the **user's own
+   vocabulary** — substrings lowercased, ≥ 3 chars, words they actually
+   type (the hints are exactly that), not descriptions.
 2. **Red-list review** — read `data/judgment_digest.md`: per red candidate,
    how close its best command sequence came to the 60% bar and which commands
    its sessions share. Vouch for a candidate ONLY if the evidence shows one

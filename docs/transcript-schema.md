@@ -76,6 +76,6 @@ better adaptation point; the contract is:
 }
 ```
 
-`verbs` must be in execution order (the n-gram miner depends on it);
+`verbs` must be in execution order (the sequence miner depends on it);
 `deep_tags` is a sorted set per session. Emit this shape from any source and
 the whole pipeline — including the assisted ask-step run — works unchanged.

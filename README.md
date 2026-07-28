@@ -20,8 +20,9 @@ scan ──▶ score ──▶ classify ──▶ report
  │  │      │          │            └─ rank, diff vs last run, suppress promoted
  │  │      │          └─ the determinism filter: compilable only if the work
  │  │      │             has a stable command sequence (else: judgment → LLM)
- │  │      └─ recurring command n-grams + recurring prompt themes
- │  └────▶ gaps ─ what recurs in sessions NO theme bucket matches (blind spots)
+ │  │      └─ recurring command subsequences (gap-tolerant) + prompt themes
+ │  │         found by clustering — any language, no vocabulary needed
+ │  └────▶ gaps ─ recurring themes the lexicon can't NAME yet (blind spots)
  └─ extract per-session command skeleton + user prompts
 ```
 
@@ -70,23 +71,42 @@ Tuning:
 ```bash
 HPM_MIN_SESSIONS=3 zymi run hotpath_miner   # stricter rule-of-three
 HPM_ROOT=~/.claude/projects                  # where transcripts live (default)
+HPM_MAXGAP=2           # sequence mining: foreign commands allowed between two
+                       # steps of a pattern (higher connects coincidences)
+HPM_SIM=0.25           # prompt-clustering bar: lower = fatter, noisier themes
+HPM_MIN_PROMPT_CHARS=25  # prompts shorter than this are conversational glue
 HPM_JACCARD_SEQ=0.5    # verb-set clustering greed (classify): lower merges more
 HPM_JACCARD_DEEP=0.4   # deep-tag clustering greed (score): raise it if a new
                        # infra stack gets absorbed into an old cluster
+HPM_GAPS_MIN_SESSIONS=3  # sessions an UNNAMED theme needs to be worth naming
+HPM_GAPS_ENRICHMENT=2.0  # how much denser a naming-hint word must be inside
+                         # its theme than outside it (1.0 = filter off)
 ```
 
 Ranking weighs session support per project as `sum(sqrt(sessions))`, so a
 single hyperactive project can't drown a small cross-project hotpath — the
 raw distinct-session count still gates `HPM_MIN_SESSIONS`.
 
-The prompt-theme buckets (`deploy`, `release/tag`, …) are substring lexicons —
-generic bilingual defaults live in `scripts/intent_lexicon.py`. Your recurring
-asks have your vocabulary: drop a personal `{label: [substrings]}` dict into
-`data/intents.json` (or point `HPM_INTENTS` at a file) and it replaces the
-defaults. Themes the lexicon has no words for are invisible to the intent
-detector — which is why every run also emits `data/lexicon_gaps.md` (what
-recurs in the sessions no bucket matched), and why the assisted run below
-exists.
+Prompt themes are **found by clustering the prompts themselves** — char-ngram
+TF-IDF, greedy centroids, stdlib-only — so any language and any usage profile
+works with zero configuration: a non-developer talking to Claude in Turkish
+gets their recurring asks surfaced just like a developer's `deploy`. The
+lexicon's job is *naming*, not finding: the substring buckets (`deploy`,
+`release/tag`, … — generic bilingual defaults in `scripts/intent_lexicon.py`)
+label the clusters they have words for, and they are the bridge across
+languages ("deploy" and "выкати" cluster apart; one bucket names them into
+one theme). Your recurring asks have your vocabulary: drop a personal
+`{label: [substrings]}` dict into `data/intents.json` (or point `HPM_INTENTS`
+at a file) and it replaces the defaults.
+
+Clusters no bucket can name still surface — under a provisional `~hint-hint`
+label — and `data/lexicon_gaps.md` digests them with ready-made naming hints;
+that digest is what the assisted run below asks the caller to name. Hints
+can't just be a cluster's most recurrent words: the most recurrent words in
+any corpus are filler, and filler recurs *because* it is topic-independent.
+So the prompts outside the cluster serve as a control group — a word is only
+offered as a naming hint if it is `HPM_GAPS_ENRICHMENT` times denser inside
+the theme than outside it. Still pure counting; no model in the loop.
 
 ## Privacy — verify, don't trust
 
@@ -165,8 +185,9 @@ run.
 Two signals are mined, then split by one rule — **does the recurring work have
 a stable, observable command sequence?**
 
-- 🟢 **Compilable**: recurring command n-grams (`npm run -> tar -> ssh`,
-  `git status -> git add`) and intents *backed* by such a sequence covering
+- 🟢 **Compilable**: recurring command subsequences (`npm run -> tar -> ssh`,
+  found even when sessions interleave up to `HPM_MAXGAP` other commands
+  between the steps) and intents *backed* by such a sequence covering
   ≥60% of their sessions (e.g. `deploy` → `npm run -> tar -> ssh`).
 - 🔴 **Judgment**: frequent asks with no stable command sequence
   (`research-repo`, `write-content`). Hot, but every run does different things —
@@ -237,19 +258,18 @@ a loud polling verify at the end.
 
 ## Status
 
-**Alpha.** Detection works end-to-end (outer-verb sequences + intent themes +
-heredoc-deep infra co-occurrence), diff is stable, the filter bites, and the
-full loop — mine → distil → compile → expose over MCP → invoke under human
-approval — has been run for real once (the VPN example above). Honest edges:
-the clustering is greedy single-pass (thresholds are tunable via
-`HPM_JACCARD_SEQ` / `HPM_JACCARD_DEEP`, but the defaults are calibrated on
-one user's history); project-weighted ranking damps, not eliminates,
-single-project noise in the tail; the intent lexicon is keyword-based, so
-themes it has no words for stay invisible until you (or the assisted run)
-name them — `data/lexicon_gaps.md` shows what's being missed. Only tested
-against Claude Code transcript format; the format coupling and the
-`records.json` seam for adapting other agents are documented in
-[`docs/transcript-schema.md`](docs/transcript-schema.md).
+**Alpha.** Detection works end-to-end (gap-tolerant command subsequences +
+clustered intent themes + heredoc-deep infra co-occurrence), diff is stable,
+the filter bites, and the full loop — mine → distil → compile → expose over
+MCP → invoke under human approval — has been run for real once (the VPN
+example above). Honest edges: the clustering is greedy (thresholds tunable
+via `HPM_SIM` / `HPM_JACCARD_SEQ` / `HPM_JACCARD_DEEP`; defaults calibrated
+on a bilingual dev history plus a synthetic non-dev Turkish corpus);
+project-weighted ranking damps, not eliminates, single-project noise in the
+tail; cross-language synonyms cluster apart until a lexicon bucket names
+them into one theme. Only tested against Claude Code transcript format; the
+format coupling and the `records.json` seam for adapting other agents are
+documented in [`docs/transcript-schema.md`](docs/transcript-schema.md).
 
 ## License
 

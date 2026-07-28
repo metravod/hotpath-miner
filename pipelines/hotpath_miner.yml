@@ -11,8 +11,8 @@ steps:
   - id: scan
     tool: scan
 
-  # deterministic blind-spot digest: what recurs in sessions no intent bucket
-  # matches. Feeds data/lexicon_gaps.md (report footer + the assisted variant).
+  # deterministic blind-spot digest: recurring themes (clusters) no lexicon
+  # bucket can name. Feeds data/lexicon_gaps.md (report footer + assisted variant).
   - id: gaps
     tool: lexicon_gaps
     depends_on: [scan]

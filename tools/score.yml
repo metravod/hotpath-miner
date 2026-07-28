@@ -1,7 +1,7 @@
 name: score
 description: >-
-  Turn raw session records into recurring command n-grams (sequence
-  candidates) and recurring prompt themes (intent candidates).
+  Turn raw session records into recurring command subsequences (sequence
+  candidates, gap-tolerant) and clustered prompt themes (intent candidates).
 parameters:
   type: object
   properties: {}
