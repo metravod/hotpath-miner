@@ -69,7 +69,7 @@ projects beats raw session count). Don't oversell fragments like
 
 Tuning, if the user's history is small or the report is noisy:
 
-- `HPM_MIN_SESSIONS=3 zymi run hotpath_miner` — stricter rule-of-three
+- `HPM_MIN_SESSIONS=3 zymi run hotpath_miner` — stricter recurrence bar
   (default 2; raise for busy histories, keep 2 for small ones).
 - `HPM_MAXGAP` (default 2) — how many foreign commands may sit between two
   steps of a mined sequence; raise only if real procedures are splitting,

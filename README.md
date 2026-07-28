@@ -2,7 +2,7 @@
 
 The **hotpath counter** of an "LLM-as-compiler" loop: it mines your Claude Code
 session transcripts (all projects under `~/.claude/projects/`) for
-**rule-of-three** work — procedures you (or the agent) keep re-deriving from
+**recurring** work — procedures you (or the agent) keep re-deriving from
 scratch that could be *compiled* once into a deterministic
 [zymi](https://github.com/metravod/zymi-core) pipeline and just called
 thereafter.
@@ -69,7 +69,7 @@ cat data/report.md               # 🟢 compile these / 🔴 keep these interpre
 Tuning:
 
 ```bash
-HPM_MIN_SESSIONS=3 zymi run hotpath_miner   # stricter rule-of-three
+HPM_MIN_SESSIONS=3 zymi run hotpath_miner   # stricter recurrence bar
 HPM_ROOT=~/.claude/projects                  # where transcripts live (default)
 HPM_MAXGAP=2           # sequence mining: foreign commands allowed between two
                        # steps of a pattern (higher connects coincidences)
@@ -119,7 +119,7 @@ checkable, not vibes:
   and disposable — delete them any time; every file regenerates on the next
   run.
 - **Network: none.** The mining path (`scan → gaps → score → classify →
-  digest → report`) is ~1100 lines of stdlib-only Python with zero network
+  digest → report`) is ~1.5k lines of stdlib-only Python with zero network
   code — no HTTP client, no sockets, no telemetry. Check for yourself:
 
   ```bash
